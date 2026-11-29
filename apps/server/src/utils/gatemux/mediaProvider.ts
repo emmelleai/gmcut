@@ -11,6 +11,13 @@ const baseUrl = "https://rest.gatemux.cn";
 const tierPixels: Record<string, number> = { "1K": 1024, "1.5K": 1536, "2K": 2048 };
 const videoPixels: Record<string, [number, number]> = { "480p": [854, 480], "720p": [1280, 720], "1080p": [1920, 1080] };
 const seedanceRatios = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
+// Seedance 2.5 系列可用参考视频编辑或延长视频（omni_reference_task_type），参考视频的用途由模型表单 videoTask 选择。
+const videoTaskRules = [{
+  type: "select", field: "videoTask", title: "参考视频用途", value: "edit",
+  info: "连接参考视频时生效：编辑按提示词修改原视频，时长跟随原视频；延长只返回续写的新片段",
+  options: [{ label: "编辑视频", value: "edit" }, { label: "延长视频", value: "extend" }, { label: "作为参考", value: "reference" }],
+}];
+const videoTasks = ["edit", "extend", "reference"];
 
 function apiKey(context: Context) {
   const key = typeof context.config.apiKey === "string" ? context.config.apiKey.trim() : "";
@@ -160,6 +167,7 @@ function referencePrompt(prompt: string, order: { type: string; index?: number }
     const reference = order ? order[Number(value) - 1] : { type: "image", index: Number(value) - 1 };
     if (reference?.type === "firstFrame") return "首帧";
     if (reference?.type === "lastFrame") return "尾帧";
+    if (reference?.type === "video" && reference.index !== undefined) return `[视频${reference.index + 1}]`;
     const number = reference?.type === "image" && reference.index !== undefined ? imageNumber(reference.index) : undefined;
     return number ? `[图${number}]` : match;
   });
@@ -187,14 +195,15 @@ function catalogPrice(pricing: Record<string, unknown>, key: string, option?: st
 export default {
   id: "gatemux",
   label: "GateMux",
-  version: "1.0.0",
+  version: "1.1.0",
   readme: "GateMux 图片、视频与语音模型。gmcut 中授权 GateMux 账号后自动使用；在其他 Toonflow 中使用时填写 GateMux API Key。费用从 GateMux 余额扣除。",
   rules: [{ type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, placeholder: "sk-gatemux-…" } }],
   models: [
     { id: "gatemux/doubao-seedream-5-0-flash-260915", label: "Seedream 5.0 Flash", type: "image", mode: ["text", "singleImage", "multiReference"], imageSizes: ["2K", "1.5K", "1K"], imageRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"] },
     { id: "gatemux/doubao-seedream-5-5-261028", label: "Seedream 5.5", type: "image", mode: ["text", "singleImage", "multiReference"], imageSizes: ["2K", "1.5K", "1K"], imageRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"] },
     { id: "gatemux/doubao-seedance-2-0-mini-260615", label: "Seedance 2.0 Mini", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"]], audio: "optional", durationResolutionMap: [{ duration: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], resolution: ["480p", "720p"] }] },
-    { id: "gatemux/doubao-seedance-2-5-260628", label: "Seedance 2.5", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"]], audio: "optional", durationResolutionMap: [{ duration: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: ["480p", "720p", "1080p"] }] },
+    { id: "gatemux/doubao-seedance-2-5-260628", label: "Seedance 2.5", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"], ["videoReference:1", "imageReference:9"]], audio: "optional", rules: videoTaskRules, durationResolutionMap: [{ duration: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: ["480p", "720p", "1080p"] }] },
+    { id: "gatemux/doubao-seedance-2-5-flash-261115", label: "Seedance 2.5 Flash", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"], ["videoReference:1", "imageReference:9"]], audio: "optional", rules: videoTaskRules, durationResolutionMap: [{ duration: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: ["480p", "720p"] }] },
     { id: "gatemux/wan3.0-video", label: "Wan 3.0", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"]], audio: "optional", durationResolutionMap: [{ duration: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: ["480P", "720P", "1080P"] }] },
     { id: "gatemux/deepseek-tts", label: "DeepSeek TTS", type: "audio", voices: [{ title: "Stella（女声）", voice: "stella" }, { title: "Tide（男声）", voice: "tide" }] },
   ],
@@ -224,6 +233,11 @@ export default {
     const lastFrame = request.lastFrame ? await publicUrl(this, request.lastFrame) : undefined;
     const referenceUrls: string[] = [];
     for (const image of references) referenceUrls.push(await publicUrl(this, image));
+    const videos = request.videos ?? [];
+    if (videos.length > 1) throw new Error("最多支持 1 段参考视频");
+    if (videos.length && !request.model.startsWith("gatemux/doubao-seedance-2-5-")) throw new Error("当前模型不支持参考视频");
+    const videoUrls: string[] = [];
+    for (const video of videos) videoUrls.push(await publicUrl(this, video));
     if (request.model === "gatemux/wan3.0-video") {
       const media = [
         ...(firstFrame ? [{ type: "first_frame", url: firstFrame }] : []),
@@ -240,12 +254,18 @@ export default {
       { type: "text", text: prompt },
       ...(firstFrame ? [{ type: "image_url", image_url: { url: firstFrame }, role: "first_frame" }] : []),
       ...(lastFrame ? [{ type: "image_url", image_url: { url: lastFrame }, role: "last_frame" }] : []),
+      ...videoUrls.map(url => ({ type: "video_url", video_url: { url }, role: "reference_video" })),
       ...referenceUrls.map(url => ({ type: "image_url", image_url: { url }, role: "reference_image" })),
     ];
+    // 2026-11-29 实测约束（目录未写明）：纯文生带任务类型会返回 INTERNAL_ERROR，只在有参考视频时传；
+    // 编辑与延长要求 ratio=adaptive，编辑还要求 duration=-1（时长跟随原视频）；延长只返回续写的新片段。
+    const task = request.other?.videoTask;
+    const videoTask = videoUrls.length ? (typeof task === "string" && videoTasks.includes(task) ? task : "edit") : undefined;
     return submit(this, request.model, "video", {
-      content, duration, resolution: request.resolution ?? "720p",
+      content, duration: videoTask === "edit" ? -1 : duration, resolution: request.resolution ?? "720p",
       // 首尾帧模式按首帧比例生成。
-      ratio: request.firstFrame ? "adaptive" : ratio,
+      ratio: request.firstFrame || videoTask === "edit" || videoTask === "extend" ? "adaptive" : ratio,
+      ...(videoTask ? { omni_reference_task_type: videoTask } : {}),
       watermark: false,
       ...(request.generateAudio === undefined ? {} : { generate_audio: request.generateAudio }),
     });
@@ -285,9 +305,15 @@ export default {
       const resolution = request.resolution ?? "720p";
       if (pricing.unit === "per_token") {
         // Seedance 按视频 token 计费：宽 × 高 × 帧率(24) × 时长 / 1024，按分辨率档位估算。
-        const perMillion = catalogPrice(pricing, "price_cny_per_mtoken", resolution);
+        // 带参考视频时按含视频单价计，token 同时计入参考视频时长（实测编辑、延长约为纯生成的两倍）；编辑的输出时长跟随原视频。
+        const videos = request.videos ?? [];
+        const inputDuration = videos.reduce((sum, video) => sum + (video.duration ?? 0), 0);
+        const task = request.other?.videoTask;
+        const outputDuration = videos.length && (task === undefined || task === "edit") ? inputDuration : duration;
+        const perMillion = catalogPrice(pricing, videos.length ? "price_cny_per_mtoken_with_video" : "price_cny_per_mtoken", resolution);
         const [width, height] = videoPixels[resolution.toLowerCase()] ?? videoPixels["720p"]!;
-        amount = perMillion === undefined ? undefined : width * height * 24 * duration / 1024 / 1e6 * perMillion;
+        // 参考视频时长未知时无法估算，不显示价格，避免少报。
+        amount = perMillion === undefined || videos.some(video => video.duration === undefined) ? undefined : width * height * 24 * (inputDuration + outputDuration) / 1024 / 1e6 * perMillion;
         estimated = true;
       } else {
         const perSecond = catalogPrice(pricing, "price_cny", resolution);
