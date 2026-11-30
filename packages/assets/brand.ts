@@ -8,8 +8,8 @@ export default {
   repository,
   repositoryName: "emmelleai/gmcut",
   releasesUrl: `${repository}/releases/latest`,
-  // 桌面更新源：官方源暂与 GitHub 源相同，都使用 GitHub Releases；以后有国内镜像时只改 officialUpdateUrl。
-  officialUpdateUrl: `${repository}/releases/latest/download`,
+  // 桌面更新源：官方源为阿里云 OSS + CDN（发布流水线同步），GitHub 源作为备用。
+  officialUpdateUrl: "https://gmcut.gatemux.cn/releases/latest",
   githubUpdateUrl: `${repository}/releases/latest/download`,
   // 匿名遥测上报地址；留空时不上报。
   telemetryUrl: "",

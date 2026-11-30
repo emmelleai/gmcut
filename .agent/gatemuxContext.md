@@ -165,9 +165,13 @@
 
 ### 服务端（gmcut.gatemux.cn）
 
-- 更新服务器：`apps/updateServer` 是只读静态文件服务（GET/HEAD，默认 `127.0.0.1:8091`），需反向代理与 HTTPS；发布用 `bun run publish:update`。
-- 遥测接收：现有 updateServer 不能接收 POST，需新增接收端点或独立服务，数据格式沿用上游上报结构。
-- 隐私政策页面：GateMux 审核必需，需说明遥测内容与去向。
+2026-11-28 决定：不使用云服务器与 `apps/updateServer`，改用阿里云 OSS（北京，`cn-beijing`）+ CDN 托管，域名 `gmcut.gatemux.cn`（`gatemux.cn` 已备案）。
+
+- 官网：`site/` 下的静态页面（`index.html` 下载页、`privacy.html` 隐私政策，以 GateMux 名义，联系方式用 GitHub），由 `.github/workflows/site.yml` 在 `site/**` 变更时上传到 Bucket 根目录。下载页读取 `releases/latest/stable-win-x64-update.json` 的版本号拼出安装包地址，读取失败时链接到 GitHub Releases。
+- 下载与更新：`release.yml` 发布到 GitHub 后，用 ossutil 2.1.2（固定 SHA-256）把全部产物上传到 `releases/v<版本>/`（长期缓存）与 `releases/latest/`（`Cache-Control: no-cache`，更新清单最后上传）。`brand.officialUpdateUrl` 为 `https://gmcut.gatemux.cn/releases/latest`，GitHub 源保留为备用；增量补丁基线（`electrobun.config.ts` 的 `release.baseUrl`）仍取 GitHub。
+- 配置：仓库 Secrets `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`（RAM 子账号，仅授予该 Bucket 的上传权限，不授予删除），Variables `OSS_REGION`、`OSS_BUCKET`；未配置时两个工作流报错。CDN 缓存策略需遵循源站 `Cache-Control`。
+- 只上传、覆盖，不删除 OSS 对象；`releases/latest/` 中旧版本的补丁文件会累积，清理须按仓库规则先经用户确认。
+- 遥测：`telemetryUrl` 留空，不上报，不需要接收端。
 
 ## 实施阶段
 
@@ -189,7 +193,7 @@
 
 - **5a（已实现）**：
   - 品牌与分发配置统一在 [packages/assets/brand.ts](../packages/assets/brand.ts)（产品名 `gmcut`、官网、仓库、更新源、遥测地址），服务端、桌面端、Web 都从这里读取。
-  - 两个桌面更新源（官方源、GitHub 源）暂时都指向 gmcut 仓库的 GitHub Releases；以后有国内镜像只改 `officialUpdateUrl`。gmcut 发布第一个版本前，检查更新会失败。
+  - 两个桌面更新源（官方源、GitHub 源）最初都指向 gmcut 仓库的 GitHub Releases；1.0.0 之后官方源改为阿里云 OSS，见上方“服务端”。
   - 遥测上报地址 `telemetryUrl` 留空即不上报，不再发送到上游。
   - 关键位置品牌替换：页面标题、桌面窗口与菜单标题、首次启动页、首页侧栏、关于页、GitHub 链接、更新失败提示的官网链接；Web 的 `logo.svg` 换成单色字形，桌面图标（`logo.ico`、`logo.iconset`）换成完整彩色图标。提示文案中提到的 Toonflow 暂不改，以减少与上游冲突。关于页的上游交流群按 `community` 能力隐藏。
   - 默认渠道改为 `gatemux`；开发时设置 `TOONFLOW_CHANNEL=toonflow` 可回到上游行为。
