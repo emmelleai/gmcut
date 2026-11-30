@@ -4,6 +4,16 @@ import type { updateSteps as upstreamSteps } from "./updateNotes";
 // gmcut 使用独立的更新说明；上游 updateNotes.ts 保持原样，便于同步。
 export const updateSteps = markMessages<typeof upstreamSteps>([
   {
+    title: "修复",
+    sections: [
+      {
+        notes: [
+          { label: "媒体模型", text: "修复 1.0.1 中 GateMux 图片、视频和配音模型无法选择的问题。" },
+        ],
+      },
+    ],
+  },
+  {
     title: "新增",
     sections: [
       {

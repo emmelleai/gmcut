@@ -12,11 +12,6 @@ const tierPixels: Record<string, number> = { "1K": 1024, "1.5K": 1536, "2K": 204
 const videoPixels: Record<string, [number, number]> = { "480p": [854, 480], "720p": [1280, 720], "1080p": [1920, 1080] };
 const seedanceRatios = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
 // Seedance 2.5 系列可用参考视频编辑或延长视频（omni_reference_task_type），参考视频的用途由模型表单 videoTask 选择。
-const videoTaskRules = [{
-  type: "select", field: "videoTask", title: "参考视频用途", value: "edit",
-  info: "连接参考视频时生效：编辑按提示词修改原视频，时长跟随原视频；延长只返回续写的新片段",
-  options: [{ label: "编辑视频", value: "edit" }, { label: "延长视频", value: "extend" }, { label: "作为参考", value: "reference" }],
-}];
 const videoTasks = ["edit", "extend", "reference"];
 
 function apiKey(context: Context) {
@@ -198,12 +193,13 @@ export default {
   version: "1.1.0",
   readme: "GateMux 图片、视频与语音模型。gmcut 中授权 GateMux 账号后自动使用；在其他 Toonflow 中使用时填写 GateMux API Key。费用从 GateMux 余额扣除。",
   rules: [{ type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, placeholder: "sk-gatemux-…" } }],
+  // ACT: 宿主静态解析 models，只接受 JSON 字面量，不能引用常量，Seedance 2.5 两个模型的 rules 因此重复书写。
   models: [
     { id: "gatemux/doubao-seedream-5-0-flash-260915", label: "Seedream 5.0 Flash", type: "image", mode: ["text", "singleImage", "multiReference"], imageSizes: ["2K", "1.5K", "1K"], imageRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"] },
     { id: "gatemux/doubao-seedream-5-5-261028", label: "Seedream 5.5", type: "image", mode: ["text", "singleImage", "multiReference"], imageSizes: ["2K", "1.5K", "1K"], imageRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"] },
     { id: "gatemux/doubao-seedance-2-0-mini-260615", label: "Seedance 2.0 Mini", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"]], audio: "optional", durationResolutionMap: [{ duration: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], resolution: ["480p", "720p"] }] },
-    { id: "gatemux/doubao-seedance-2-5-260628", label: "Seedance 2.5", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"], ["videoReference:1", "imageReference:9"]], audio: "optional", rules: videoTaskRules, durationResolutionMap: [{ duration: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: ["480p", "720p", "1080p"] }] },
-    { id: "gatemux/doubao-seedance-2-5-flash-261115", label: "Seedance 2.5 Flash", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"], ["videoReference:1", "imageReference:9"]], audio: "optional", rules: videoTaskRules, durationResolutionMap: [{ duration: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: ["480p", "720p"] }] },
+    { id: "gatemux/doubao-seedance-2-5-260628", label: "Seedance 2.5", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"], ["videoReference:1", "imageReference:9"]], audio: "optional", rules: [{ type: "select", field: "videoTask", title: "参考视频用途", value: "edit", info: "连接参考视频时生效：编辑按提示词修改原视频，时长跟随原视频；延长只返回续写的新片段", options: [{ label: "编辑视频", value: "edit" }, { label: "延长视频", value: "extend" }, { label: "作为参考", value: "reference" }] }], durationResolutionMap: [{ duration: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: ["480p", "720p", "1080p"] }] },
+    { id: "gatemux/doubao-seedance-2-5-flash-261115", label: "Seedance 2.5 Flash", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"], ["videoReference:1", "imageReference:9"]], audio: "optional", rules: [{ type: "select", field: "videoTask", title: "参考视频用途", value: "edit", info: "连接参考视频时生效：编辑按提示词修改原视频，时长跟随原视频；延长只返回续写的新片段", options: [{ label: "编辑视频", value: "edit" }, { label: "延长视频", value: "extend" }, { label: "作为参考", value: "reference" }] }], durationResolutionMap: [{ duration: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: ["480p", "720p"] }] },
     { id: "gatemux/wan3.0-video", label: "Wan 3.0", type: "video", mode: ["text", "endFrameOptional", ["imageReference:9"]], audio: "optional", durationResolutionMap: [{ duration: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], resolution: ["480P", "720P", "1080P"] }] },
     { id: "gatemux/deepseek-tts", label: "DeepSeek TTS", type: "audio", voices: [{ title: "Stella（女声）", voice: "stella" }, { title: "Tide（男声）", voice: "tide" }] },
   ],
