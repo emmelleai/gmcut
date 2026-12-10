@@ -154,6 +154,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
+          # ACT: setup-bun 的缓存键不区分架构，Windows ARM64 会命中 x64 缓存却找不到 bun.exe；构建作业直接下载，多耗几秒。
+          no-cache: true
       - name: 确认运行器系统与架构
         env:
           expectedPlatform: ${{ matrix.platform }}
