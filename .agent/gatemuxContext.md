@@ -13,18 +13,18 @@
 
 | # | 事项 | 决定 |
 | --- | --- | --- |
-| 1 | 首发形态 | 只做桌面客户端（Windows / macOS / Linux）。独立 Web 仅供个人自部署单人使用，不做公网多用户托管。 |
-| 2 | 授权方式 | GateMux **轮询式 OAuth**（`oauth-polling`），凭证 `pat` 有效 90 天、可续期；不用回调式。 |
+| 1 | 首发形态 | 只做桌面客户端（Windows / macOS / Linux）。独立 Web 仅供个人自部署单人使用，不做公网多用户托管。**2026-12-19 起增加 SaaS 版**（见“SaaS 版（方案 A）”），桌面端照旧。 |
+| 2 | 授权方式 | 桌面端：GateMux **轮询式 OAuth**（`oauth-polling`），凭证 `pat` 有效 90 天、可续期。SaaS 版：**重定向式 OAuth**（`oauth-redirect`），不用 `pat`。 |
 | 3 | 原 Toonflow 平台功能 | 插件市场、作品社区、首页广告与赞助商、Toonflow 账号、钱包、子账号**全部关闭**，不转发给 `api.toonflow.net`。 |
 | 4 | 模型范围 | 默认只出现 GateMux 模型；自定义供应商、内置供应商列表、供应商调试、本地 ASR、ComfyUI 等高级入口由服务端能力开关隐藏，**代码保留**，开发者模式可打开。 |
-| 5 | 多租户 | 本期不动，保持上游“开发中”屏障（见 [multiTenantContext.md](multiTenantContext.md)）。 |
+| 5 | 多租户 | 桌面端不启用。SaaS 版以上游 v2.1.0 多租户为底座（见“SaaS 版（方案 A）”与 [multiTenantContext.md](multiTenantContext.md)）。 |
 | 6 | 品牌与域名 | 品牌名 `gmcut`，域名 `gmcut.gatemux.cn`。 |
 | 7 | 自动更新 | 自行部署 `apps/updateServer`，替换 `api.toonflow.net/web/version/desktopUpdates`。 |
 | 8 | 匿名遥测 | 保留，改为上报到 gmcut 自己的服务器，替换 `api.toonflow.net/web/telemetry/report`。 |
 | 9 | 开源 | gmcut 开源，许可沿用 MIT；gmcut 名称与 logo 保留权利，官方安装包只由用户发布。必须确保开源不泄露 GateMux 相关源码或认证信息（见“开源防泄露规则”）。 |
 | 10 | 产品定位 | gmcut 的主要目的是做 **GateMux 生态的标杆应用**，不以自身营收为主要目标（见“定位与成功标准”）。 |
 
-不做桌面以外形态的原因：standalone server 无鉴权（上游明确不建议公开主端口），`settings.json` 与账号 token 全局唯一，工作区共享 `data/workspaces`，插件、Agent、供应商源码在服务端无沙箱执行。公网多用户 Web 等同重启多租户方向，与决策 5 冲突。
+（以下为 2026-11 的原始理由，上游 v2.1.0 多租户已补上鉴权、分域设置与高危工具屏蔽，SaaS 版据此重新评估。）不做桌面以外形态的原因：standalone server 无鉴权（上游明确不建议公开主端口），`settings.json` 与账号 token 全局唯一，工作区共享 `data/workspaces`，插件、Agent、供应商源码在服务端无沙箱执行。公网多用户 Web 等同重启多租户方向，与决策 5 冲突。
 
 ## 定位与成功标准
 
@@ -273,6 +273,70 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
 2. 首次公开仓库前，再次搜索全部 Git 历史中的 GateMux 凭证前缀和私钥标记。
 3. 截图、录屏、issue 和文档示例中的凭证一律打码或使用占位符。
 4. 若发生泄露：立即在 GateMux 控制台撤销对应凭证或轮换密钥，再清理 Git 历史；只删文件不能撤回已公开的内容。
+
+## SaaS 版（方案 A）
+
+2026-12-19 用户确定，设计阶段，尚未开发。
+
+### 已确定
+
+| 事项 | 决定 |
+| --- | --- |
+| 形态 | 在 `gmcut.gatemux.cn` 提供网页版，用户用自己的 GateMux 账号登录。生成费用记入用户本人或其企业的 GateMux 余额，gmcut 不代收款、没有钱包。 |
+| 成本 | 服务器、存储、流量、视频处理由 GateMux 承担，计入 GateMux 的 token 成本。 |
+| 合规 | ICP、大模型备案等商务与合规环节由 GateMux 完成，gmcut 挂在 GateMux 名下。内容审核（`422 moderation_blocked`）、实名（`403 realname_required`）由 GateMux 网关执行。 |
+| 分成 | 不参与分成。 |
+| 应用 | 沿用现有应用 `app_6192bdd29fa6870a`（与桌面端同一个 client_id），不另注册。 |
+| 授权 | 重定向式 OAuth（授权码 + PKCE），不用 `pat`。 |
+| 限流 | 不预设数值，把上游返回的限流与额度状态码转成友好提示。 |
+| 企业 | GateMux 企业目前不限制成员可用的第三方应用，gmcut 不做应用白名单处理。 |
+
+### GateMux 接口要点（2026-12-19 读文档）
+
+- 授权：`GET https://rest.gatemux.cn/v1/oauth/authorize`，参数 `response_type=code`、`client_id`、`redirect_uri`、`state`、`scope`（空格分隔）、`code_challenge`、`code_challenge_method=S256`；可选 `organization`、`login_hint`、`prompt`、`nonce`。回调地址必须与登记值完全一致，未登记的回调直接返回 400，不跳转。
+- 换令牌与刷新：`POST /v1/oauth/token`，`grant_type=authorization_code` 或 `refresh_token`。应用签发 `client_secret` 后，换令牌和刷新都必须带上（`client_secret_post`），否则 401 `invalid_client`。
+- 令牌：`access_token`（`pat-gatemux-…`，1 小时，`Authorization: Bearer`），`refresh_token`（`rt-gatemux-…`，90 天，每次刷新轮换，旧值立即失效）。旧 refresh token 在轮换 10 秒后再被使用视为泄露，整个授权作废；每个用户在同一应用最多 20 个有效 refresh token，第 21 个挤掉最早的。
+- 撤销：`POST /v1/oauth/revoke`，请求体 `{"token": "<refresh_token>"}` 连带撤销派生的 access token；未知令牌也返回 200。
+- 身份：申请 `openid` 后调 `GET /v1/oauth/userinfo` 取 `sub`；或 `account:read` 调 `GET /v1/account/me` 取 `user_id`。**账号主键用 `user_id`（`sub`）**。`account_id` 是付费账户，同一企业的员工共用，不能当用户主键。
+- 企业：用户在授权页自己选“这次授权记到”个人还是企业，gmcut 不做工作区选择。企业授权受企业、成员、应用三层额度约束，费用扣企业钱包。传 `organization`（企业短名）与 `login_hint`（工作邮箱）可锁定企业并跳转企业 SSO。`org:profile` 在企业所有者开启且员工同意后返回 `org`（企业名、角色、部门、工号、成本中心），否则为 `null` 且不报错。
+- 安全事件回调：开发者后台“接入 → 安全事件回调”登记 https 地址；事件 `grant.revoked`、`grant.budget_exhausted`、`app.suspended`、`app.restored`、`app.archived`；ED25519 签名（公钥 `https://rest.gatemux.cn/.well-known/jwks.json`），签名内容为 `gatemux-security-event/v1`、事件 id、**自己的** client_id、时间戳、原始请求体 SHA-256 五行以 `\n` 连接；最多重试 10 次约 2 小时，可能重复，按 `id` 去重。
+- 默认额度：用户授权时每月最多花 ¥50（美元钱包 $10），可在授权页或 GateMux 控制台“设备”页修改。1 小时内花费突增会自动暂停授权并吊销令牌。
+
+### 错误提示映射
+
+| 上游返回 | 处理 |
+| --- | --- |
+| 429 `app_rate_limited`、429 `gateway_busy`、503 `upstream_unavailable` | 提示请求繁忙、稍后再试；有 `Retry-After` 时照着显示。 |
+| 429 `budget_exceeded` | 按 `window` 区分：`app_monthly` 提示到 GateMux 控制台调高 gmcut 的月上限；`member_daily`、`member_monthly` 提示联系企业管理员；`daily`、`monthly` 提示账户预算已用完；`app_per_request` 提示换便宜的模型或缩短输出。不自动重试。 |
+| 402 `insufficient_balance` | 提示到 GateMux 充值（企业成员提示联系企业财务）。 |
+| 401、403 `member_disabled`、403 `workspace_unavailable`、刷新返回 `invalid_grant` | 授权已失效：清掉本地令牌，请用户重新登录 GateMux。 |
+| 403 `realname_required` | 提示先在 GateMux 完成实名。 |
+| 422 `moderation_blocked` | 沿用桌面端已有的审核提示。 |
+| 403 `model_not_allowed` | 提示该模型不可用。 |
+
+### 与上游多租户的衔接（v2.1.0 代码）
+
+- 登录：上游账号在基座 `packages/multiTenantScaffold/accounts.ts`，只有用户名密码登录（`loginWeb`），会话 Cookie 为 `toonflowWebSession`。需要新增“外部身份登录”：按 GateMux `user_id` 找到或创建账号并签发同样的会话，账号与 GateMux 身份的对应关系用新迁移建表（多租户数据库只用新迁移升级，见 [multiTenant.md](multiTenant.md)）。用户名密码注册对成员关闭，管理员仍用启动参数创建的账号登录后台。
+- 模型：创作功能只经接入点 `apps/server/src/utils/ai/platformModels.ts`（能力 `models.catalog`）调用模型。gmcut 新增一个提供 `models.catalog` 的 GateMux 模型服务模块：目录沿用现有 GateMux 文本与媒体供应商；`resolve` 时把当前用户的 access token 注入为凭证；`reserveSnapshot`、`finalize` 不在本地记账（费用由 GateMux 结算）；`capture` 返回的 `platformFunded` 与无计费记录时的任务状态，实现时按宿主 `utils/media/tasks.ts` 的校验确定。上游的计费模块（`wallet.service`）与模型服务模块在 SaaS 站点不安装。
+- 令牌：服务端用基座 `createSecret` 加密保存 refresh token，不下发前端；access token 只放内存。同一用户的刷新串行执行，多实例部署时用数据库锁保证同一时刻只有一个实例刷新。
+- 回调接口：授权回调与安全事件回调放在模块自己的路由下，收到 `grant.revoked` 时按 `user_id` 清掉令牌并让该用户的会话失效，`app.suspended`、`app.archived` 时全站提示暂不可用。
+- 公网收口：插件只允许管理员安装；FFmpeg、本地模型、CLI 供应商、网页抓取等在服务器上执行的能力关闭或隔离；设置上传大小与存储配额。开发前逐项核对上游多租户已屏蔽的工具清单。
+- 企业团队（可选，未定）：可按 GateMux `account_id` 与 `org:profile` 自动建 gmcut 团队，对接上游团队与项目共享。需要用户确认后再做。
+
+### 现有应用需要调整的配置（在 GateMux 开发者后台，由用户操作）
+
+- 回调地址：增加网页回调地址，例如 `https://gmcut.gatemux.cn/api/<模块路由>/callback`。改回调地址需要重新审核（约 3 个工作日），应先于开发提交。
+- 权限：增加 `openid`（取 `sub`），企业团队要用时再加 `org:profile`；扩大权限需要重新审核，`org:profile` 属于敏感级别，需要验证官网与回调域名。
+- `client_secret`：网页后端应使用。签发后轮询式授权是否也要求带上，文档没有说明，签发前先向 GateMux 确认，避免影响已发布的桌面端。
+- 可信出口 IP：应用级设置，对同一应用的所有令牌生效。桌面端出口不固定，**沿用同一应用时不能填写**。
+- 安全事件回调地址：上线前登记。
+- 用量统计：网页版与桌面端共用 client_id，GateMux 后台的应用用量不再区分两端。
+
+### 待确认
+
+- 签发 `client_secret` 对现有轮询式授权的影响。
+- 轮询页写返回 90 天 `pat`，接入方式对比页写“与重定向相同”（1 小时 access + 90 天 refresh），桌面端按 `pat` 实现，需确认后续是否变化。
+- 部署方式（服务器规格、单实例还是多实例、OSS 桶与 CDN）。
 
 ## 后续需求（已记录，未排期）
 
