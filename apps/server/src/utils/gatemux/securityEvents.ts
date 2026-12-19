@@ -6,7 +6,7 @@ import type { Request, Response } from "express";
 import { readFile, writeAtomic } from "@toonflow/file";
 import { dataDirectory } from "@/utils/multiTenant/control";
 import { apiUrl, clientId } from "./auth";
-import { clearMemberCredential, findMember, isWebLoginEnabled } from "./webAuth";
+import { clearMemberCredential, findMember, isWebLoginEnabled, syncEnterpriseTeam } from "./webAuth";
 
 // GateMux 安全事件回调（POST /api/gatemux/web/events），格式见 https://gatemux.cn/docs/security-events.md。
 // GateMux 用 ED25519 对“协议标识、事件编号、本应用 client_id、时间戳、请求体 SHA-256”五行签名；同一事件可能重发、到达顺序不保证。
@@ -114,6 +114,8 @@ export async function receiveSecurityEvent(req: Request, res: Response) {
     // 只按 GateMux 用户编号找成员，日志不记编号。处理可以重复执行，重发的事件不用另外去重。
     const userId = await findMember(revoked.data.user_id);
     if (userId) await clearMemberCredential(userId, revoked.data.token_fingerprints);
+    // GateMux 账号被停用或注销（含企业停用成员）时移出企业团队。
+    if (userId && ["account_disabled", "account_closed"].includes(revoked.data.reason ?? "")) await syncEnterpriseTeam(userId, null);
     console.log(`[GateMux 安全事件] 授权已撤销（${revoked.data.reason ?? "未说明原因"}）`);
   } else if (type === "app.suspended" || type === "app.archived" || type === "app.restored") {
     await changeAppState(type === "app.restored" ? "active" : type === "app.suspended" ? "suspended" : "archived", createdAt);

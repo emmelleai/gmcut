@@ -185,17 +185,20 @@ export async function openProjectStore(dataDirectory: string) {
           ownerVersion: 0, transferToken: null, transferUntil: 0, sharingId: null }).execute();
       });
     },
-    async sharedProjects(userId: string, ownerUserId: string, sharingId: string | null) {
-      let query = projects.select(["id", "name", "sharingId"]).where("ownerUserId", "=", ownerUserId).where("deletedAt", "=", 0);
-      if (userId !== ownerUserId) {
-        if (!sharingId) return [];
-        query = query.where("sharingId", "=", sharingId);
-      }
-      const rows = await query.orderBy("createdAt", "desc").orderBy("id").execute();
-      return rows.map(row => ({ id: row.id, name: row.name, shared: !!sharingId && row.sharingId === sharingId }));
+    // gmcut：本人的全部项目（标出是否已共享）加上其他成员各自共享的项目。sharing 是团队里每个成员当前的共享标识。
+    // ACT: 按成员逐个拼 OR 条件，团队上千人时查询会变长；到那时改成连表查询。
+    async sharedProjects(userId: string, sharing: { userId: string; sharingId: string }[]) {
+      const mine = sharing.find(item => item.userId === userId)?.sharingId;
+      const others = sharing.filter(item => item.userId !== userId);
+      const rows = await projects.select(["id", "name", "ownerUserId", "sharingId"]).where("deletedAt", "=", 0)
+        .where(eb => eb.or([eb("ownerUserId", "=", userId),
+          ...others.map(item => eb.and([eb("ownerUserId", "=", item.userId), eb("sharingId", "=", item.sharingId)]))]))
+        .orderBy("createdAt", "desc").orderBy("id").execute();
+      return rows.map(row => ({ id: row.id, name: row.name, ownerUserId: row.ownerUserId,
+        shared: row.ownerUserId !== userId || (!!mine && row.sharingId === mine) }));
     },
     async setSharing(ownerUserId: string, id: string, shared: boolean, verify: (trx: unknown) => Promise<string>) {
-      // 与写文件、生成预占一致，先锁项目，再由团队模块锁团队并核对队长和版本。
+      // 与写文件、生成预占一致，先锁项目，再由团队模块锁团队并核对成员和版本。
       await db.transaction().execute(async trx => {
         const project = await locked(trx.selectFrom("multiTenantProject").select(["sharingId", "transferUntil"])
           .where(namedProject).where("id", "=", id).where("ownerUserId", "=", ownerUserId).where("deletedAt", "=", 0)).executeTakeFirst();

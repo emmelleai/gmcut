@@ -2,7 +2,7 @@
   <section class="teamProjects" :aria-label="translate('共享项目')">
     <div class="projectHeading">
       <h3>{{ translate("共享项目") }}<span>{{ shared.length }}</span></h3>
-      <el-button v-if="owner && available.length" type="primary" plain :icon="IconPlus" :disabled="disabled" @click="selecting = true">
+      <el-button v-if="available.length" type="primary" plain :icon="IconPlus" :disabled="disabled" @click="selecting = true">
         {{ translate("共享项目") }}
       </el-button>
     </div>
@@ -14,7 +14,8 @@
             :title="project.name" @click="emit('openProject', project.id)">
             {{ project.name }}
           </button>
-          <el-button v-if="owner" text :disabled="disabled" :aria-label="t`撤销共享 ${project.name}`" @click="emit('unshare', project)">
+          <span v-if="project.ownerUserId !== userId" class="projectOwner" :title="project.ownerName">{{ project.ownerName }}</span>
+          <el-button v-if="project.ownerUserId === userId" text :disabled="disabled" :aria-label="t`撤销共享 ${project.name}`" @click="emit('unshare', project)">
             {{ translate("撤销共享") }}
           </el-button>
           <icon-arrow-up-right v-else :size="17" aria-hidden="true" />
@@ -23,11 +24,10 @@
     </div>
     <div v-else class="emptyProjects">
       <icon-folder-share :size="34" stroke="1.5" aria-hidden="true" />
-      <p v-if="!owner">{{ translate("队长还没有共享项目") }}</p>
-      <p v-else-if="available.length">{{ translate("选择自己的项目，团队成员就能一起创作。") }}</p>
+      <p v-if="available.length">{{ translate("选择自己的项目，团队成员就能一起创作。") }}</p>
       <p v-else>{{ translate("先在“项目”中新建项目，再回来共享。") }}</p>
     </div>
-    <el-dialog v-if="owner" v-model="selecting" :title="translate('共享项目')" width="min(440px, calc(100vw - 32px))" appendToBody destroyOnClose @closed="selected = ''">
+    <el-dialog v-model="selecting" :title="translate('共享项目')" width="min(440px, calc(100vw - 32px))" appendToBody destroyOnClose @closed="selected = ''">
       <el-select v-model="selected" :aria-label="translate('选择项目')" :placeholder="translate('选择要共享的项目')" filterable>
         <el-option v-for="item in available" :key="item.id" :label="item.name" :value="item.id" />
       </el-select>
@@ -50,10 +50,10 @@ import "element-plus/es/components/dialog/style/css";
 import "element-plus/es/components/select/style/css";
 import "element-plus/es/components/option/style/css";
 
-const props = defineProps<{ projects: TeamProject[]; owner: boolean; disabled: boolean }>();
+const props = defineProps<{ projects: TeamProject[]; userId: string; disabled: boolean }>();
 const emit = defineEmits<{ openProject: [id: string]; share: [projectId: string]; unshare: [project: TeamProject] }>();
 const shared = computed(() => props.projects.filter(item => item.shared));
-const available = computed(() => props.projects.filter(item => !item.shared));
+const available = computed(() => props.projects.filter(item => !item.shared && item.ownerUserId === props.userId));
 const selecting = ref(false);
 const selected = ref("");
 function share() {
@@ -128,6 +128,15 @@ function share() {
           white-space: nowrap;
           cursor: pointer;
           &::after { content: ""; position: absolute; inset: 0; }
+        }
+        .projectOwner {
+          flex-shrink: 1;
+          max-width: 40%;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          color: var(--el-text-color-secondary);
+          font-size: 13px;
         }
         svg { margin-inline-end: 5px; color: var(--el-text-color-secondary); }
         .el-button {

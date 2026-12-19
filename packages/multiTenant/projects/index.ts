@@ -138,8 +138,8 @@ export function createProjects(dataDirectory: string, options: ProjectsOptions) 
     },
     location,
     accessProject,
-    async sharedProjects(userId: string, ownerUserId: string, sharingId: string | null) {
-      return (await database() ?? notFound()).sharedProjects(userId, ownerUserId, sharingId);
+    async sharedProjects(userId: string, sharing: { userId: string; sharingId: string }[]) {
+      return (await database() ?? notFound()).sharedProjects(userId, sharing);
     },
     async setSharing(ownerUserId: string, id: string, shared: boolean, verify: (trx: unknown) => Promise<string>) {
       await (await database() ?? notFound()).setSharing(ownerUserId, projectIdSchema.parse(id), shared, verify);

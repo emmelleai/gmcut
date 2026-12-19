@@ -6,6 +6,7 @@ import { getChannelInfo } from "@/utils/channel";
 import { loginExternalUser } from "@/utils/multiTenant/accounts";
 import { accessControl, accounts, dataDirectory } from "@/utils/multiTenant/control";
 import { isEnabled } from "@/utils/multiTenant/mode";
+import { getCapability } from "@/utils/multiTenant/registry";
 import { apiUrl, clientId, scopes } from "./auth";
 
 // SaaS 版的“用 GateMux 登录”：重定向式授权（授权码 + PKCE），说明见 .agent/gatemuxContext.md 的“SaaS 版（方案 A）”。
@@ -45,7 +46,23 @@ const accountResponse = z.object({
   user_id: z.string().min(1).max(191),
   account_id: z.string().nullish(),
   email_masked: z.string().nullish(),
+  // 申请了 org:profile、授权记到企业、企业所有者开启“允许应用读取成员信息”且员工同意时才有值，否则为 null。
+  org: z.object({ account_id: z.string().min(1).max(100).nullish(), name: z.string(), role: z.string().nullish() }).nullish(),
 });
+// 网页版多申请 org:profile，用来按企业自动建团队；桌面端的授权权限不变。
+const webScopes = [...scopes, "org:profile"];
+// GateMux 企业角色里能管理成员的两种；接任企业团队的队长。
+const enterpriseAdmins = ["owner", "admin"];
+
+type TeamAccess = { syncEnterprise(userId: string, enterprise: { key: string; name: string; admin: boolean } | null): Promise<void> };
+/** 按成员这次登录所属的 GateMux 企业同步企业团队（团队模块未安装时跳过）。失败只记日志，不影响登录和回调。 */
+export async function syncEnterpriseTeam(userId: string, enterprise: { key: string; name: string; admin: boolean } | null) {
+  try {
+    await getCapability<TeamAccess>("team.access")?.syncEnterprise(userId, enterprise);
+  } catch (cause) {
+    console.warn(`[GateMux 企业团队] 同步失败：${(cause as Error)?.message ?? cause}`);
+  }
+}
 
 /** 多租户站点且当前渠道启用了 GateMux 授权时，成员用 GateMux 账号登录。 */
 export function isWebLoginEnabled() {
@@ -92,7 +109,7 @@ function toCredential(tokens: z.infer<typeof tokenResponse>, accountId: string |
     accessExpiresAt: now + tokens.expires_in * 1000,
     refreshToken: tokens.refresh_token,
     refreshExpiresAt: now + (tokens.refresh_expires_in ?? 90 * 86400) * 1000,
-    scope: tokens.scope ?? scopes.join(" "),
+    scope: tokens.scope ?? webScopes.join(" "),
     accountId,
   };
 }
@@ -107,7 +124,7 @@ export async function startWebLogin(req: Request, res: Response) {
   res.cookie(flowCookie, flow, { ...cookieOptions(uri), maxAge: flowLifetime, encode: String });
   const url = new URL("/v1/oauth/authorize", apiUrl);
   url.search = new URLSearchParams({
-    response_type: "code", client_id: clientId, redirect_uri: uri, state, scope: scopes.join(" "),
+    response_type: "code", client_id: clientId, redirect_uri: uri, state, scope: webScopes.join(" "),
     code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256",
   }).toString();
   res.set("Cache-Control", "no-store").redirect(302, url.href);
@@ -171,6 +188,14 @@ export async function finishWebLogin(req: Request, res: Response) {
     if (failure.message === "请先设置超级管理员账号") return backToLogin(res, "uninitialized");
     console.warn(`[GateMux 登录] 建立会话失败：${failure.message ?? cause}`);
     return backToLogin(res, "failed");
+  }
+  // 企业的 account_id 由同一企业的员工共用，作为企业团队的标识。
+  const { org } = account.data;
+  const enterpriseKey = org?.account_id || account.data.account_id;
+  const userId = await findMember(account.data.user_id).catch(() => null);
+  if (userId) {
+    await syncEnterpriseTeam(userId, org && enterpriseKey
+      ? { key: enterpriseKey, name: org.name, admin: enterpriseAdmins.includes(org.role ?? "") } : null);
   }
   res.set("Cache-Control", "no-store").redirect(303, "/");
 }

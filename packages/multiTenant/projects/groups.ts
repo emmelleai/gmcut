@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { useAccounts } from "@toonflow/multi-tenant-scaffold";
 import { z } from "zod";
 import type { TeamDashboard, TeamItem, TeamMember, TeamPage } from "./teamAdmin/contract";
-import { openGroups } from "./groupTables";
+import { openGroups, type Enterprise } from "./groupTables";
 import type { ProjectService } from "./index";
 
 const teamVersion = { teamId: z.uuid(), revision: z.number().int().positive().max(2147483647) };
@@ -81,15 +81,25 @@ export function createGroups(directory: string, options: Options) {
     },
     async list(userId: string): Promise<TeamDashboard> {
       await member(userId);
-      const team = await (await store()).dashboard(userId);
-      if (!team) return { userId, team: null };
+      const db = await store();
+      const team = await db.dashboard(userId);
+      const enterpriseHint = await db.enterpriseHint(userId, team?.id);
+      if (!team) return { userId, enterpriseHint, team: null };
       const owner = await accounts.find(team.ownerUserId);
-      const { sharingId, ...info } = team;
-      const [members, projects] = await Promise.all([
+      const { sharing, ...info } = team;
+      // gmcut：每个成员都能共享自己的项目；共享人已停用时不列出他的项目，与打开项目时的判断一致。
+      const active = (await Promise.all(sharing.map(async item => {
+        if (item.userId === userId) return item;
+        const account = await accounts.find(item.userId);
+        return account?.role === "user" && !account.disabled ? item : undefined;
+      }))).filter(item => item !== undefined);
+      const [members, rows, names] = await Promise.all([
         memberDetails(team.id, team.members, team.ownerUserId === userId ? undefined : userId),
-        owner?.role === "user" && !owner.disabled ? options.workspace().sharedProjects(userId, team.ownerUserId, sharingId) : [],
+        options.workspace().sharedProjects(userId, active),
+        accounts.names(active.map(item => item.userId)),
       ]);
-      return { userId, team: { ...info, ownerName: owner?.userName ?? team.ownerUserId, members, projects } };
+      const projects = rows.map(row => ({ ...row, ownerName: names.get(row.ownerUserId) ?? row.ownerUserId }));
+      return { userId, enterpriseHint, team: { ...info, ownerName: owner?.userName ?? team.ownerUserId, members, projects } };
     },
     async execute(userId: string, data: GroupCommand) {
       const input = groupSchema.parse(data);
@@ -116,6 +126,12 @@ export function createGroups(directory: string, options: Options) {
     },
     async resolveSponsor(userId: string, transaction: unknown) {
       return (await store()).resolveSponsor(userId, transaction);
+    },
+    // gmcut：GateMux 登录、安全事件时按企业同步团队。只处理成员账号。
+    async syncEnterprise(userId: string, enterprise: Enterprise) {
+      const account = await accounts.find(userId);
+      if (account?.role !== "user") return;
+      await (await store()).syncEnterprise(userId, enterprise);
     },
   };
 }

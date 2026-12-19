@@ -65,7 +65,8 @@ export default [
   createMultiTenantConfig({
     name: "team",
     version: "2.4.0",
-    dataVersion: { writeVersion: 6, readRange: "6" },
+    // gmcut：0006MemberSharing 把共享标识改到成员记录上，0007EnterpriseTeams 增加 GateMux 企业团队，旧版本读不了新数据。
+    dataVersion: { writeVersion: 8, readRange: "8" },
     contract: { methods: ["resolveSponsor", "canUseSharedProject"] },
     memberUi: { points: ["home.page"], actions: [] },
     disableNotice: "停用后，成员无法打开共享项目，新任务由成员个人付费。已预占的任务仍按原付款人结算，团队设置保留。",

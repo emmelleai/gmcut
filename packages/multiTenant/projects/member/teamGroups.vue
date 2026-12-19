@@ -6,7 +6,10 @@
     </div>
     <div v-else-if="!team" class="welcome">
       <h2>{{ translate("团队") }}</h2>
-      <p>{{ translate("队长统一付费，可为成员设置累计限额，也可以共享自己的项目。") }}</p>
+      <!-- gmcut：费用由各成员的 GateMux 账户支付，团队只用来共享项目；GateMux 企业成员登录后自动加入企业团队。 -->
+      <p>{{ translate("团队成员可以互相共享项目，费用由各自的 GateMux 账户支付。") }}</p>
+      <p v-if="dashboard.enterpriseHint" class="enterpriseNote">{{ t`你所在的企业已有团队“${dashboard.enterpriseHint}”，重新用 GateMux 登录即可自动加入。` }}</p>
+      <p v-else class="enterpriseNote">{{ translate("GateMux 企业成员：授权时选择记到企业，并由企业所有者在 GateMux 开启“允许应用读取成员信息”后，登录即自动加入企业团队。") }}</p>
       <div class="choices">
         <form @submit.prevent="join">
           <icon-ticket :size="26" stroke="1.7" aria-hidden="true" />
@@ -32,23 +35,26 @@
             <h2>{{ team.name }}</h2>
             <span v-if="owner" class="role"><icon-crown :size="14" aria-hidden="true" />{{ translate("队长") }}</span>
           </div>
-          <p v-if="owner">{{ t`共 ${team.members.length + 1} 人，团队消费由你支付` }}</p>
-          <p v-else>{{ t`由队长 ${team.ownerName} 统一付费` }}</p>
+          <p v-if="team.enterprise">{{ translate("由 GateMux 企业自动管理，费用和额度在 GateMux 企业后台设置") }}</p>
+          <p v-else-if="owner">{{ t`共 ${team.members.length + 1} 人` }}</p>
+          <p v-else>{{ t`队长 ${team.ownerName}` }}</p>
         </div>
         <div class="tools">
-          <el-button v-if="owner" :icon="IconUserPlus" type="primary" :plain="showInvite" :disabled="locked || !!editing"
+          <el-button v-if="owner && !team.enterprise" :icon="IconUserPlus" type="primary" :plain="showInvite" :disabled="locked"
             :aria-expanded="showInvite" @click="showInvite = !showInvite">
             {{ translate("邀请成员") }}
           </el-button>
-          <el-dropdown trigger="click" placement="bottom-end" :disabled="locked || !!editing">
-            <el-button class="moreButton" text :icon="IconDots" :disabled="locked || !!editing" :aria-label="translate('团队操作')" />
+          <el-dropdown trigger="click" placement="bottom-end" :disabled="locked">
+            <el-button class="moreButton" text :icon="IconDots" :disabled="locked" :aria-label="translate('团队操作')" />
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item :icon="IconRefresh" @click="load()">{{ translate("刷新团队") }}</el-dropdown-item>
-                <el-dropdown-item v-if="owner" :icon="IconUsersMinus" divided @click="confirmAction({ action: 'disband' })">
-                  <span class="dangerText">{{ translate("解散团队") }}</span>
-                </el-dropdown-item>
-                <el-dropdown-item v-else :icon="IconLogout" divided @click="confirmAction({ action: 'leave' })">{{ translate("退出团队") }}</el-dropdown-item>
+                <template v-if="!team.enterprise">
+                  <el-dropdown-item v-if="owner" :icon="IconUsersMinus" divided @click="confirmAction({ action: 'disband' })">
+                    <span class="dangerText">{{ translate("解散团队") }}</span>
+                  </el-dropdown-item>
+                  <el-dropdown-item v-else :icon="IconLogout" divided @click="confirmAction({ action: 'leave' })">{{ translate("退出团队") }}</el-dropdown-item>
+                </template>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -59,10 +65,10 @@
         <div class="notice">
           <strong>{{ owner ? t`等待 ${successorName} 确认接任` : t`${team.ownerName} 邀请你接任队长` }}</strong>
           <p v-if="owner">{{ translate("请对方在侧栏的“团队”页确认。接任后，你将自动退出团队。") }}</p>
-          <p v-else>{{ responsibility }}</p>
+          <p v-else>{{ translate("接任后，你将管理团队成员和邀请码。") }}</p>
         </div>
         <div class="actions">
-          <el-button v-if="owner" :disabled="locked || !!editing" @click="change({ action: 'cancelTransfer' }, translate('已撤回转让'))">
+          <el-button v-if="owner" :disabled="locked" @click="change({ action: 'cancelTransfer' }, translate('已撤回转让'))">
             {{ translate("撤回转让") }}
           </el-button>
           <template v-else>
@@ -77,18 +83,11 @@
           <code dir="ltr">{{ team.inviteCode }}</code>
           <el-button text type="primary" :icon="IconCopy" @click="copyCode(team.inviteCode)">{{ translate("复制邀请码") }}</el-button>
         </div>
-        <p>{{ translate("持码即可加入，新成员默认不限额。请只分享给信任的人。") }}</p>
+        <p>{{ translate("持码即可加入，请只分享给信任的人。") }}</p>
       </div>
+      <p v-if="dashboard.enterpriseHint" class="enterpriseNote">{{ t`你所在的企业已有团队“${dashboard.enterpriseHint}”。退出当前团队后重新用 GateMux 登录，即可自动加入。` }}</p>
 
-      <template v-if="!owner">
-        <dl v-for="person in team.members" :key="person.userId" class="myUsage">
-          <div><dt>{{ translate("累计消费") }}</dt><dd>{{ formatCredits(person.spentMicros) }}</dd></div>
-          <div><dt>{{ translate("预占中") }}</dt><dd>{{ formatCredits(person.reservedMicros) }}</dd></div>
-          <div><dt>{{ translate("累计限额") }}</dt><dd>{{ limitLabel(person) }}</dd></div>
-        </dl>
-        <p class="note">{{ translate("单位为 Credits，预占也计入累计限额。") }}</p>
-      </template>
-      <teamProjects class="projects" :key="team.id" :projects="team.projects" :owner="owner" :disabled="locked || !!editing"
+      <teamProjects class="projects" :key="team.id" :projects="team.projects" :userId="dashboard?.userId ?? ''" :disabled="locked"
         @openProject="emit('openProject', $event)" @share="change({ action: 'share', projectId: $event }, translate('已共享项目'))"
         @unshare="confirmAction({ action: 'unshare', project: $event })">
         <template #projectCover="{ id }"><slot name="projectCover" :id="id" /></template>
@@ -98,9 +97,7 @@
         <h3>{{ translate("团队成员") }}<span>{{ team.members.length }}</span></h3>
         <div class="columns" aria-hidden="true">
           <span>{{ translate("成员") }}</span>
-          <span>{{ translate("累计消费（Credits）") }}</span>
-          <span>{{ translate("累计限额") }}</span>
-          <span>{{ translate("操作") }}</span>
+          <span v-if="!team.enterprise">{{ translate("操作") }}</span>
         </div>
         <article v-for="person in team.members" :key="person.userId" :aria-label="person.userName">
           <div class="memberLine">
@@ -108,28 +105,12 @@
               <span class="avatar" aria-hidden="true">{{ Array.from(person.userName)[0]?.toUpperCase() }}</span>
               <strong>{{ person.userName }}</strong>
             </div>
-            <div class="spent">
-              <span class="amount"><span class="compactLabel">{{ translate("已消费") }}</span>{{ formatCredits(person.spentMicros) }}</span>
-              <span v-if="person.reservedMicros" class="held">{{ t`预占 ${formatCredits(person.reservedMicros)}` }}</span>
-              <div v-if="person.limitMicros && person.spentMicros !== null && person.reservedMicros !== null" class="track" aria-hidden="true">
-                <span :style="{ width: percent(person.spentMicros, person.limitMicros) }"></span>
-                <span :style="{ width: percent(person.reservedMicros, person.limitMicros) }"></span>
-              </div>
-            </div>
-            <div class="limit">
-              <span v-if="person.limitMicros" class="compactLabel">{{ translate("限额") }}</span>
-              <button type="button" :class="{ paused: person.limitMicros === 0 }" :disabled="locked || !!editing"
-                :aria-label="t`设置 ${person.userName} 的限额，当前${limitLabel(person)}`" @click="edit(person)">
-                {{ limitLabel(person) }}<icon-pencil :size="14" aria-hidden="true" />
-              </button>
-            </div>
-            <el-dropdown trigger="click" placement="bottom-end" :disabled="locked || !!editing">
-              <el-button text :disabled="locked || !!editing" :aria-label="t`管理成员 ${person.userName}`">
+            <el-dropdown v-if="!team.enterprise" trigger="click" placement="bottom-end" :disabled="locked">
+              <el-button text :disabled="locked" :aria-label="t`管理成员 ${person.userName}`">
                 {{ translate("管理") }}<icon-chevron-down :size="14" aria-hidden="true" />
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item :icon="IconAdjustments" @click="edit(person)">{{ translate("设置限额") }}</el-dropdown-item>
                   <el-dropdown-item :icon="IconCrown" :disabled="!!team.transfer" @click="confirmAction({ action: 'transfer', person })">
                     {{ translate("转让队长") }}
                   </el-dropdown-item>
@@ -140,17 +121,6 @@
               </template>
             </el-dropdown>
           </div>
-          <form v-if="editing === person.userId" class="limitForm" @submit.prevent="saveLimit">
-            <el-input ref="limitInputs" v-model="value" :disabled="locked" :maxlength="17" inputmode="decimal"
-              :aria-label="translate('累计限额')" :placeholder="translate('不限额')" @keydown.esc="cancel">
-              <template #suffix>Credits</template>
-            </el-input>
-            <div class="actions">
-              <el-button :disabled="locked" @click="cancel">{{ translate("取消") }}</el-button>
-              <el-button type="primary" nativeType="submit" :loading="loading" :disabled="locked">{{ translate("保存") }}</el-button>
-            </div>
-            <p>{{ translate("留空不限额，填 0 暂停付费。消费和预占都计入限额，额度不会自动重置。") }}</p>
-          </form>
         </article>
       </section>
     </template>
@@ -159,16 +129,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElInput, ElMessage, ElMessageBox } from "element-plus";
 import {
-  IconAdjustments, IconChevronDown, IconCopy, IconCrown, IconDots, IconLogout, IconPencil,
+  IconChevronDown, IconCopy, IconCrown, IconDots, IconLogout,
   IconTicket, IconRefresh, IconUserMinus, IconUserPlus, IconUsersGroup, IconUsersMinus,
 } from "@tabler/icons-vue";
 import { t, translate } from "@toonflow/i18n/vue";
 import type { MemberContext } from "@toonflow/multi-tenant-scaffold/member/types";
 import teamProjects from "./teamProjects.vue";
-import { formatCredits, type TeamDashboard, type TeamMember, type TeamProject } from "../teamAdmin/contract";
+import type { TeamDashboard, TeamMember, TeamProject } from "../teamAdmin/contract";
 import "element-plus/es/components/button/style/css";
 import "element-plus/es/components/dropdown/style/css";
 import "element-plus/es/components/dropdown-menu/style/css";
@@ -183,21 +153,9 @@ const dashboard = ref<TeamDashboard>();
 const team = computed(() => dashboard.value?.team);
 const owner = computed(() => !!team.value && team.value.ownerUserId === dashboard.value?.userId);
 const successorName = computed(() => team.value?.members.find(person => person.userId === team.value?.transfer?.userId)?.userName);
-const responsibility = computed(() => {
-  const transfer = team.value?.transfer;
-  if (!transfer) return "";
-  const { memberCount, unlimitedCount } = transfer;
-  if (!memberCount) return translate("接任后团队只剩你一人，今后加入的成员由你付费。");
-  return unlimitedCount
-    ? t`接任后有 ${memberCount} 名成员，其中 ${unlimitedCount} 名不限额。新任务由你付费。`
-    : t`接任后有 ${memberCount} 名成员，均已设限额。新任务由你付费。`;
-});
 const showInvite = ref(false);
 const teamName = ref("");
 const inviteCode = ref("");
-const limitInputs = ref<InstanceType<typeof ElInput>[]>([]);
-const value = ref("");
-const editing = ref("");
 const loading = ref(false);
 const locked = computed(() => props.disabled || loading.value);
 const failure = ref("");
@@ -207,7 +165,7 @@ let confirming = false;
 
 function cancel() {
   teamName.value = inviteCode.value = "";
-  editing.value = value.value = failure.value = "";
+  failure.value = "";
 }
 function join() {
   const code = inviteCode.value.trim();
@@ -225,32 +183,6 @@ async function copyCode(code: string) {
     ElMessage.warning(translate("浏览器未允许复制，请选中邀请码手动复制。"));
   }
 }
-function percent(amount: number, limit: number) {
-  return Math.min(100, amount / limit * 100) + "%";
-}
-function limitLabel(person: TeamMember) {
-  if (person.limitMicros === null) return translate("不限额");
-  return person.limitMicros === 0 ? translate("已暂停") : formatCredits(person.limitMicros);
-}
-async function edit(person: TeamMember) {
-  if (locked.value) return;
-  cancel();
-  editing.value = person.userId;
-  value.value = person.limitMicros === null ? "" : formatCredits(person.limitMicros);
-  await nextTick();
-  limitInputs.value[0]?.focus();
-}
-function saveLimit() {
-  if (!team.value || !editing.value) return;
-  const text = value.value.trim();
-  const [whole, fraction = ""] = text.split(".");
-  const limitMicros = text ? Number(whole + fraction.padEnd(6, "0")) : null;
-  if (text && (!/^\d+(?:\.\d{1,6})?$/.test(text) || !Number.isSafeInteger(limitMicros))) {
-    failure.value = translate("请输入有效的非负金额，最多保留 6 位小数。");
-    return;
-  }
-  void change({ action: "limit", userId: editing.value, limitMicros });
-}
 
 type ConfirmAction = { action: "unshare"; project: TeamProject } | { action: "transfer" | "remove"; person: TeamMember } | { action: "disband" | "leave" | "acceptTransfer" };
 function actionDialog(input: ConfirmAction, current: NonNullable<TeamDashboard["team"]>) {
@@ -261,24 +193,24 @@ function actionDialog(input: ConfirmAction, current: NonNullable<TeamDashboard["
     };
     case "transfer": return {
       title: translate("转让队长并退出"), confirm: translate("发送邀请"), success: translate("已发送邀请，等待对方确认"),
-      message: t`邀请“${input.person.userName}”接任队长？对方确认后，你将退出“${current.name}”并停止共享项目，旧邀请码失效。已预占的任务仍由你支付。`,
+      message: t`邀请“${input.person.userName}”接任队长？对方确认后，你将退出“${current.name}”，你共享的项目也会停止共享，旧邀请码失效。`,
     };
     case "acceptTransfer": return {
-      title: translate("接任队长"), confirm: translate("确认接任并付费"), success: translate("你已接任队长，邀请码已更新"),
-      message: t`“${current.name}”的原队长 ${current.ownerName} 将退出并停止共享项目，已预占的任务仍由原队长支付。${responsibility.value}`,
+      title: translate("接任队长"), confirm: translate("确认接任"), success: translate("你已接任队长，邀请码已更新"),
+      message: t`“${current.name}”的原队长 ${current.ownerName} 将退出，他共享的项目也会停止共享。接任后，你将管理团队成员和邀请码。`,
     };
     case "remove": return {
       title: translate("移除成员"), confirm: translate("确认移除"), success: translate("已移除成员，邀请码已更新"),
-      message: t`移除“${input.person.userName}”后，对方将自行付费。已预占的任务仍由你支付。旧邀请码立即失效。`,
+      message: t`移除“${input.person.userName}”后，对方共享的项目也会停止共享。旧邀请码立即失效。`,
     };
     case "leave": return {
       title: translate("退出团队"), confirm: translate("确认退出"), success: translate("已退出团队"),
-      message: t`退出“${current.name}”后，新任务将从你的余额扣费。已预占的任务仍由原队长支付。`,
+      message: t`退出“${current.name}”后，你共享的项目会停止共享，你也无法再打开其他成员共享的项目。`,
     };
     case "disband": return {
       title: translate("解散团队"), confirm: translate("确认解散"), success: translate("团队已解散"),
       message: current.members.length
-        ? t`解散“${current.name}”后，你和 ${current.members.length} 名成员都将退出。邀请码和项目共享立即失效，新任务各自付费，已预占的任务仍由你支付。此操作无法撤销。`
+        ? t`解散“${current.name}”后，你和 ${current.members.length} 名成员都将退出。邀请码和项目共享立即失效。此操作无法撤销。`
         : t`解散“${current.name}”后，邀请码立即失效，你可以加入其他团队。此操作无法撤销。`,
     };
   }
@@ -286,7 +218,7 @@ function actionDialog(input: ConfirmAction, current: NonNullable<TeamDashboard["
 async function confirmAction(input: ConfirmAction) {
   const current = team.value;
   const actor = dashboard.value?.userId;
-  if (!current || !actor || locked.value || editing.value || confirming) return;
+  if (!current || !actor || locked.value || confirming) return;
   const dialog = actionDialog(input, current);
   confirming = true;
   try {
@@ -330,12 +262,11 @@ async function load(data?: Record<string, unknown>, success?: string, quiet = fa
     if (data) await submitCommand(data, signal, success);
     if (signal.aborted) return;
     const result = await props.request<TeamDashboard>({ method: "GET", url, signal });
-    if (signal.aborted || (quiet && (editing.value || confirming))) return;
+    if (signal.aborted || (quiet && confirming)) return;
     if (result.team?.id !== team.value?.id || result.team?.ownerUserId !== team.value?.ownerUserId) {
       cancel();
       showInvite.value = !!result.team?.inviteCode && !result.team.members.length;
     }
-    if (editing.value && !result.team?.members.some(person => person.userId === editing.value)) cancel();
     dashboard.value = result;
   } catch (cause) {
     if (!signal.aborted) failure.value = cause instanceof Error ? cause.message : translate("团队操作失败，请刷新重试");
@@ -347,7 +278,7 @@ async function load(data?: Record<string, unknown>, success?: string, quiet = fa
   }
 }
 function refresh() {
-  if (team.value && !document.hidden && !editing.value) void load(undefined, undefined, true);
+  if (team.value && !document.hidden) void load(undefined, undefined, true);
 }
 let timer: number;
 onMounted(() => {
@@ -368,7 +299,7 @@ onBeforeUnmount(() => {
 .teamGroups {
   --teamPadding: 20px;
   --teamTint: color-mix(in srgb, var(--el-color-primary) 7%, var(--el-bg-color));
-  --teamGrid: minmax(0, 1.3fr) minmax(0, 1.15fr) minmax(0, .75fr) auto;
+  --teamGrid: minmax(0, 1fr) auto;
   container-type: inline-size;
   max-width: 1120px;
   margin: 10px auto;
@@ -457,15 +388,6 @@ onBeforeUnmount(() => {
     }
     .moreButton { width: 34px; padding: 0; font-size: 18px; }
   }
-  .limitForm {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-    margin-top: 16px;
-    .el-input { flex: 1 1 165px; min-width: 0; }
-    p { flex-basis: 100%; font-size: 12px; }
-  }
   .handover, .invite {
     margin-top: 16px;
     border-radius: var(--ui-radius);
@@ -527,9 +449,7 @@ onBeforeUnmount(() => {
       &:last-child { border-radius: 0 0 var(--ui-radius-large) var(--ui-radius-large); }
       &:nth-of-type(3n + 2) { --avatarColor: var(--el-color-success); }
       &:nth-of-type(3n) { --avatarColor: var(--el-color-warning); }
-      .limitForm { padding: 14px; background: var(--el-fill-color-light); border-radius: var(--ui-radius); }
       .memberLine {
-        .compactLabel { display: none; }
         .accountName {
           min-width: 0;
           display: flex;
@@ -546,67 +466,14 @@ onBeforeUnmount(() => {
             font-weight: 600;
           }
         }
-        .spent {
-          display: flex;
-          max-width: 192px;
-          align-items: baseline;
-          flex-wrap: wrap;
-          gap: 5px 9px;
-          .amount { color: var(--el-text-color-primary); font-weight: 550; }
-          .held { font-size: 12px; }
-          .track {
-            flex-basis: 100%;
-            display: flex;
-            height: 4px;
-            border-radius: 2px;
-            background: var(--el-fill-color-darker);
-            overflow: hidden;
-            span { flex: none; background: var(--el-color-primary); }
-            span + span { background: var(--el-color-warning); }
-          }
-        }
-        .limit {
-          display: flex;
-          align-items: center;
-          button {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            min-width: 0;
-            min-height: 36px;
-            padding: 0;
-            background: none;
-            border: 0;
-            color: inherit;
-            font: inherit;
-            cursor: pointer;
-            overflow-wrap: anywhere;
-            svg { color: var(--el-text-color-secondary); flex-shrink: 0; }
-            &.paused { color: var(--el-color-danger); }
-            &:enabled:is(:hover, :focus-visible) { color: var(--el-color-primary); svg { color: inherit; } }
-            &:disabled { cursor: default; }
-          }
-        }
         .el-button { min-width: 72px; padding-inline: 8px; svg { margin-inline-start: 4px; } }
       }
     }
   }
-  .myUsage {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-    margin-top: 20px;
-    padding: 18px var(--teamPadding);
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: var(--ui-radius-large);
-    background: var(--el-bg-color);
-    dt { font-size: 13px; }
-    dd { margin-top: 4px; font-size: 18px; }
-  }
-  .note { margin-top: 10px; font-size: 12px; }
+  .enterpriseNote { margin-top: 10px; font-size: 12px; color: var(--el-text-color-secondary); }
   .failure { margin-top: 12px; color: var(--el-color-danger); }
   @container (max-width: 506px) {
-    .roster, .myUsage { --teamPadding: 12px; }
+    .roster { --teamPadding: 12px; }
     .welcome { margin-top: 0; .choices { gap: 12px; } }
     .projects, .roster { margin-top: 24px; }
     header {
@@ -625,13 +492,8 @@ onBeforeUnmount(() => {
       article .memberLine {
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 8px 12px;
-        .compactLabel { display: inline; margin-inline-end: 5px; color: var(--el-text-color-regular); font-size: 12px; font-weight: 400; }
-        .accountName { grid-column: 1 / -1; }
-        .spent { grid-column: 1 / -1; max-width: none; }
-        .limit .compactLabel { flex: none; }
       }
     }
-    .myUsage { gap: 6px; dt { font-size: 12px; } dd { font-size: 16px; } }
   }
   @container (max-width: 414px) {
     header .tools:has(> .el-button) { flex-basis: 100%; > .el-button { flex: 1; } }

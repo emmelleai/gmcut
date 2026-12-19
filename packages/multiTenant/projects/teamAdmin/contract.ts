@@ -6,10 +6,14 @@ export type TeamMember = {
   userId: string; userName: string; limitMicros: number | null;
   spentMicros: number | null; reservedMicros: number | null;
 };
-export type TeamProject = { id: string; name: string; shared: boolean };
+export type TeamProject = { id: string; name: string; shared: boolean; ownerUserId: string; ownerName: string };
 export type TeamDashboard = {
   userId: string;
+  /** gmcut：本人所在 GateMux 企业已有团队、但本人不在其中时，企业团队的名称。 */
+  enterpriseHint?: string;
   team: (Omit<TeamItem, "memberCount" | "createdAt" | "disbanded"> & {
+    /** gmcut：由 GateMux 企业自动管理的团队。 */
+    enterprise: boolean;
     inviteCode?: string;
     members: TeamMember[];
     projects: TeamProject[];
