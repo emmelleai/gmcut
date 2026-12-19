@@ -7,6 +7,7 @@
 ## GateMux 发行版（gmcut）开发规范
 
 - 涉及 GateMux 接入、gmcut 品牌、渠道能力开关、更新与遥测地址，以及与上游同步的设计、开发和修复时，必须先读取 [.agent/gatemuxContext.md](.agent/gatemuxContext.md) 中的决策与交接说明；接手时不得仅凭当前局部任务重新解释产品目标。
+- 合并上游（`upstream/master`）时，按 [.agent/gmcutUpstreamDiff.md](.agent/gmcutUpstreamDiff.md) 逐项核对 gmcut 改过的上游文件，避免被上游版本覆盖；新增或修改 gmcut 对上游文件的改动时同步更新该文档。
 
 ## 线上 OSS 与数据库保护
 
