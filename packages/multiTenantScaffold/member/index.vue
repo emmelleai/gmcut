@@ -11,7 +11,12 @@
       </header>
       <el-alert v-if="notice" class="notice" :title="translate('站点维护中')" :description="notice" type="warning" :closable="false" showIcon />
       <el-alert v-if="sessionExpired" class="notice" :title="translate('账号登录已失效，请重新登录')" type="warning" :closable="false" showIcon />
-      <el-form class="authForm" :class="{ reserveConfirmation: registrationEnabled && mode === 'login' }"
+      <el-alert v-if="loginError" class="notice" :title="loginError" type="error" :closable="false" showIcon />
+      <div v-if="!admin && externalLogins?.length" class="externalLogins">
+        <el-button v-for="item in externalLogins" :key="item.url" class="externalButton" type="primary" :loading="leaving === item.url"
+          :disabled="!!leaving" @click="openExternal(item.url)">{{ item.label }}</el-button>
+      </div>
+      <el-form v-if="admin || !externalOnly" class="authForm" :class="{ reserveConfirmation: registrationEnabled && mode === 'login' }"
         labelPosition="top" hideRequiredAsterisk :disabled="busy" :aria-busy="busy" novalidate @submit.prevent="submit">
         <el-form-item :label="translate('账号')" for="userAccount" :error="userNameError" required>
           <el-input id="userAccount" ref="userNameInput" v-model="userName" name="username" autocomplete="username"
@@ -53,7 +58,12 @@ import "element-plus/es/components/segmented/style/css";
 // 站点名称留空时显示默认名称；自定义标识按原样显示，不套用默认标识的反色处理。
 // notice 是创作端维护时显示在登录表单上方的说明；管理员照常登录，成员登录后看到维护页。
 // sessionExpired 表示成员是因会话失效（被禁用、密码被重置或到期）被刷回登录页的，服务端不告诉具体原因，这里只说登录已失效。
-const props = defineProps<{ request: UserRequest; logoUrl?: string; siteName?: string; customLogo?: boolean; admin?: boolean; registrationEnabled: boolean; notice?: string; sessionExpired?: boolean }>();
+// externalLogins 是成员可用的外部账号登录入口（例如 GateMux），点击整页跳转；externalOnly 时成员只用外部账号登录，不显示账号密码表单。
+// loginError 是外部账号登录失败后回到登录页时的提示。
+const props = defineProps<{
+  request: UserRequest; logoUrl?: string; siteName?: string; customLogo?: boolean; admin?: boolean; registrationEnabled: boolean; notice?: string; sessionExpired?: boolean;
+  externalLogins?: { label: string; url: string }[]; externalOnly?: boolean; loginError?: string;
+}>();
 const emit = defineEmits<{ authenticated: [user: UserIdentity] }>();
 const mode = ref<"login" | "register">("login");
 const authOptions = computed(() => [{ label: translate("登录"), value: "login" }, { label: translate("注册"), value: "register" }]);
@@ -61,6 +71,7 @@ const userName = ref("");
 const password = ref("");
 const passwordConfirm = ref("");
 const busy = ref(false);
+const leaving = ref("");
 const userNameError = ref("");
 const passwordError = ref("");
 const confirmationError = ref("");
@@ -74,6 +85,8 @@ const controller = new AbortController();
 const wideLayout = window.matchMedia("(min-width: 800px)");
 const wideScreen = ref(wideLayout.matches);
 wideLayout.addEventListener("change", event => { wideScreen.value = event.matches; }, { signal: controller.signal });
+// 跳去外部登录后用浏览器后退回来时，页面可能从缓存恢复，按钮要能再点。
+window.addEventListener("pageshow", () => { leaving.value = ""; }, { signal: controller.signal });
 
 watch(() => props.registrationEnabled, enabled => {
   if (enabled || mode.value !== "register") return;
@@ -99,6 +112,11 @@ async function switchMode(value: unknown) {
   requestError.value = "";
   await nextTick();
   userNameInput.value?.focus();
+}
+
+function openExternal(url: string) {
+  leaving.value = url;
+  window.location.assign(url);
 }
 
 async function submit() {
@@ -227,6 +245,14 @@ onBeforeUnmount(() => {
       :deep(.el-alert__description), :deep(.el-alert__title) { white-space: pre-line; line-height: 1.55; }
     }
     .notice { margin-bottom: 20px; }
+
+    .externalLogins {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 20px;
+
+      .externalButton { width: 100%; min-height: 40px; margin: 0; font-weight: 600; }
+    }
 
     .authForm {
       display: grid;

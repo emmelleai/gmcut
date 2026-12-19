@@ -95,6 +95,7 @@ declare module 'vue' {
     Ffmpeg: typeof import('./../components/settings/panels/pluginMarket/ffmpeg.vue')['default']
     FfmpegRequired: typeof import('./../components/settings/ffmpegRequired.vue')['default']
     FrameRatePreview: typeof import('./../components/updateBox/frameRatePreview.vue')['default']
+    GatemuxAccount: typeof import('./../components/settings/panels/gatemuxAccount/index.vue')['default']
     General: typeof import('./../components/settings/panels/general/index.vue')['default']
     GenerationCostDialog: typeof import('./../components/generationCostDialog.vue')['default']
     GoalBar: typeof import('./../components/agent/conversation/goalBar.vue')['default']

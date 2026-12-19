@@ -21,6 +21,9 @@ export const accountListSchema = z.object({
   pageSize: z.number().int().min(1).max(100),
   status: z.enum(["all", "enabled", "disabled"]),
 });
+const externalProviderSchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,31}$/);
+const externalSubjectSchema = z.string().min(1).max(191);
+const externalCredentialSchema = z.string().max(4096).nullable();
 export type AccountIdentity = { id: string; userName: string; role: "admin" | "user" };
 /** 给模块看的账号信息：不含密码、偏好等内部内容。 */
 export type Account = AccountIdentity & { disabled: boolean };
@@ -238,6 +241,50 @@ function createAccounts(dataDirectory: string) {
         if (!await db.changeUserPassword(user.id, passwordHash, user.authVersion)) fail("账号状态已变更，请重新登录", 401);
         return createWebSession(db, { id: user.id, userName: user.userName, role: user.role }, user.authVersion + 1);
       });
+    },
+    // 外部身份登录（例如 GateMux）：按 provider + subject 找到成员账号，没有时按注册开关新建；只签发成员会话。
+    // 新建的账号密码是随机值，只能经外部身份登录。credential 由调用方加密，这里原样保存，供之后代表成员调用外部服务。
+    loginExternal(provider: string, subject: string, preferredName: string, credential: string | null) {
+      const providerKey = externalProviderSchema.parse(provider);
+      const subjectKey = externalSubjectSchema.parse(subject);
+      const sealed = externalCredentialSchema.parse(credential);
+      return serial(async () => {
+        const db = await getDatabase();
+        if (!db || !await db.hasAdminUser()) fail("请先设置超级管理员账号", 409);
+        const now = Date.now();
+        const identity = await db.getExternalIdentity(providerKey, subjectKey);
+        let user = identity && await db.getUserById(identity.userId);
+        if (identity && user?.role !== "user") fail("账号不存在", 404);
+        if (user?.disabled) fail("账号已禁用", 403);
+        if (!user) {
+          if (!await db.getRegistrationEnabled()) fail("当前已关闭注册，请联系管理员创建账号", 403);
+          const base = preferredName.normalize("NFKC").replace(/[\s\u0000-\u001f\u007f]/g, "").slice(0, 56) || provider;
+          let created: Awaited<ReturnType<typeof addUser>> | void = undefined;
+          // ACT: 同名时依次加编号，最多试 20 个；仍冲突就报错，由成员重试。
+          for (let index = 0; !created && index < 20; index++) {
+            const name = index ? `${base}-${index + 1}` : base;
+            if (!await db.getUser(accountKey(name))) created = await addUser(db, name, randomBytes(32).toString("hex"), "user").catch((cause: { status?: number }) => {
+              if (cause?.status !== 409) throw cause;
+            });
+          }
+          if (!created) fail("无法创建账号，请稍后重试", 409);
+          // ACT: 多实例同时首次登录同一外部身份时，后写入的一方因主键冲突失败并留下一个未关联的账号；成员重试即可登录先建好的账号。
+          await db.createExternalIdentity({ provider: providerKey, subject: subjectKey, userId: created.id, credential: sealed, createdAt: now, updatedAt: now });
+          user = await db.getUserById(created.id);
+          if (!user) fail("账号状态已变更，请重新登录", 401);
+        } else await db.writeExternalCredential(user.id, providerKey, sealed, now);
+        if (!await db.completeUserLogin(user.id, user.authVersion, now)) fail("账号状态已变更，请重新登录", 401);
+        return createWebSession(db, { id: user.id, userName: user.userName, role: "user" }, user.authVersion);
+      });
+    },
+    /** 成员在某个外部身份下保存的加密凭据；没有时返回 null。 */
+    async readExternalCredential(userId: string, provider: string) {
+      return await (await getDatabase())?.getExternalCredential(userIdSchema.parse(userId), externalProviderSchema.parse(provider)) ?? null;
+    },
+    /** 更新成员在某个外部身份下的加密凭据（例如刷新令牌后），传 null 清除；成员没有这个外部身份时返回 false。 */
+    async writeExternalCredential(userId: string, provider: string, credential: string | null) {
+      const db = await getDatabase();
+      return !!db && db.writeExternalCredential(userIdSchema.parse(userId), externalProviderSchema.parse(provider), externalCredentialSchema.parse(credential), Date.now());
     },
     async authenticateWeb(token: string, role: AccountIdentity["role"]): Promise<AccountIdentity | null> {
       if (!/^[a-f0-9]{64}$/.test(token)) return null;

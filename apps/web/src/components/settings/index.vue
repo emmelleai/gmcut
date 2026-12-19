@@ -23,7 +23,7 @@
         <h2 class="panelTitle">{{ activePanel.label }}</h2>
         <div ref="panelContent" class="panelContent">
           <keep-alive :include="publicWeb ? [] : 'personalization'">
-            <component :is="userAccount" v-if="publicWeb && activePanel.id === 'account'" :request="http" :modules="memberModules" :userName="currentUser?.userName ?? ''" :role="currentUser?.role" :visible="visible" @loggedOut="loggedOut">
+            <component :is="userAccount" v-if="publicWeb && activePanel.id === 'account'" :request="http" :modules="memberModules" :userName="currentUser?.userName ?? ''" :role="currentUser?.role" :passwordLogin="!gatemuxLogin" :visible="visible" @loggedOut="loggedOut">
               <template #actions>
                 <providerCostSettings v-if="balanceFeature && catalogFeature" providerId="multiTenant" :providerLabel="brandName" />
               </template>
@@ -50,7 +50,7 @@ import { useTenantFeature, useTenantItems } from "@/pages/multiTenant/tenantUi";
 import moduleUnavailable from "@/pages/multiTenant/moduleUnavailable.vue";
 import providerCostSettings from "./panels/mediaModel/providerCostSettings.vue";
 import { hasDesktopUpdate } from "@/stores/desktopUpdate";
-import { brandName, currentUser, publicWeb } from "@/stores/multiTenant";
+import { brandName, currentUser, gatemuxLogin, publicWeb } from "@/stores/multiTenant";
 import { useDeveloperStore } from "@/stores/developer";
 import { channelCapabilities } from "@/lib/channel";
 import http from "@/lib/http";

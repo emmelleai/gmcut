@@ -8,6 +8,7 @@ import { pluginServerKey } from "@toonflow/plugin-server/vue";
 import { createPluginServerHost } from "@/lib/pluginServer";
 import { hasTenantModule, memberModules, tenantProvider, tenantWeb } from "@/pages/multiTenant/modules";
 import http from "@/lib/http";
+import { gatemuxLogin } from "@/stores/multiTenant";
 import moduleUnavailable from "@/pages/multiTenant/moduleUnavailable.vue";
 
 export async function createCreationApp(session: UserSession): Promise<App<Element>> {
@@ -29,7 +30,7 @@ export async function createCreationApp(session: UserSession): Promise<App<Eleme
       // 创作停用时，账号与其余已安装的成员功能仍然独立可用。
       const account = tenantWeb("memberShell")?.account;
       return account && session.user ? h(account, {
-        request: http, modules: memberModules.value, userName: session.user.userName, role: session.user.role,
+        request: http, modules: memberModules.value, userName: session.user.userName, role: session.user.role, passwordLogin: !gatemuxLogin.value,
         visible: true, onLoggedOut: () => window.location.reload(),
       }) : h(moduleUnavailable);
     }

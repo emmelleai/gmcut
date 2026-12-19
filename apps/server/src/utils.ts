@@ -44,6 +44,7 @@ import * as personalization from "@/utils/personalization";
 import * as mentionFiles from "@/agent/mentionFiles";
 import * as channel from "@/utils/channel";
 import * as gatemuxAuth from "@/utils/gatemux/auth";
+import * as gatemuxWebAuth from "@/utils/gatemux/webAuth";
 import * as multiTenant from "@/utils/multiTenant";
 import * as storage from "@/utils/storage";
 import * as storageSettings from "@/utils/storage/settings";
@@ -103,6 +104,7 @@ export default {
   mentionFiles,
   channel,
   gatemuxAuth,
+  gatemuxWebAuth,
   multiTenant,
   storage,
   storageSettings,

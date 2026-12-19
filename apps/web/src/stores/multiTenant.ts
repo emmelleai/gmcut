@@ -10,12 +10,16 @@ import brand from "@toonflow/assets/brand.ts";
 export type Session = UserSession & {
   site?: SiteInfo;
   maintenance?: { enabled: boolean; message: string; endsAt: number };
+  // gmcut：成员用 GateMux 账号登录。
+  gatemuxLogin?: boolean;
 };
 export const currentUser = shallowRef<UserIdentity | null>(null);
 // 当前页面运行在多租户模式下（所有人经网址登录访问）；模式在服务启动时确定，页面运行期间不变。
 export const publicWeb = ref(false);
 // 项目文件放在云端文件存储里（单机与多租户都可能）；同样在服务启动时确定。单机下据此在应用里浏览云端的工作目录，不弹本机的文件夹选择框。
 export const cloudStorage = ref(false);
+// 站点用 GateMux 账号登录（gmcut SaaS 版）：成员没有可用的密码，账号页不显示修改密码。
+export const gatemuxLogin = ref(false);
 // 多租户站点的名称、标识与公告，由管理员在后台维护；单机模式始终为空，页面显示默认名称与标识。
 export const site = ref<SiteInfo>({ name: "", logoUrl: "", announcement: "", loginImageUrl: "" });
 // 成员包根据本站会话中自己提供的字段决定当前可用操作。宿主不解析业务来源。

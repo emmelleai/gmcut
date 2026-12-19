@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import conf from "@/utils/conf";
 import { getChannelInfo } from "@/utils/channel";
+import { isEnabled } from "@/utils/multiTenant/mode";
 
 // GateMux 轮询授权（oauth-polling）参考实现，说明见 .agent/gatemuxContext.md。
 // 凭证 pat 只保存在服务端配置的独立项中，不随设置下发前端，只放在 Authorization 请求头里。
@@ -10,8 +11,8 @@ type Flow = { code: string; verifier: string; interval: number; expiresAt: numbe
 
 export const apiUrl = "https://rest.gatemux.cn";
 // app_id 是公开标识；构建或启动时可用 GATEMUX_APP_ID 切换测试应用与正式应用。
-const clientId = process.env.GATEMUX_APP_ID?.trim() || "app_6192bdd29fa6870a";
-const scopes = ["models:read", "responses:create", "media:create", "files:write", "account:read", "billing:read"];
+export const clientId = process.env.GATEMUX_APP_ID?.trim() || "app_6192bdd29fa6870a";
+export const scopes = ["models:read", "responses:create", "media:create", "files:write", "account:read", "billing:read"];
 const flowLifetime = 10 * 60_000;
 const renewWindow = 30 * 86400_000;
 // ACT: 待批准的授权流程只保存在本进程内存中，服务重启后需重新发起；桌面单进程足够，多实例部署需改为共享存储。
@@ -55,8 +56,9 @@ export async function request(path: string, options: { method?: "GET" | "POST"; 
   return { status: response.status, data: await response.json().catch(() => null) as unknown };
 }
 
+// 本机轮询授权只给单机（桌面）用；多租户站点的成员各自经网页授权登录（webAuth.ts），不读写全局配置里的凭证。
 export function assertEnabled() {
-  if (!getChannelInfo().capabilities.gatemuxAuth) fail("当前渠道未启用 GateMux 授权", 404);
+  if (!getChannelInfo().capabilities.gatemuxAuth || isEnabled()) fail("当前渠道未启用 GateMux 授权", 404);
 }
 
 function deviceName() {
@@ -71,7 +73,7 @@ function readCredential() {
 
 /** 当前有效的凭证；未授权、已过期或当前渠道未启用 GateMux 时返回 undefined。 */
 export function getCredential() {
-  if (!getChannelInfo().capabilities.gatemuxAuth) return;
+  if (!getChannelInfo().capabilities.gatemuxAuth || isEnabled()) return;
   const credential = readCredential();
   return credential && (credential.expiresAt === null || credential.expiresAt > Date.now()) ? credential : undefined;
 }

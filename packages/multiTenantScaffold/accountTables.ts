@@ -19,6 +19,8 @@ type Tables = {
   multiTenantWebSession: { tokenHash: string; userId: string; role: Role; expiresAt: number; authVersion: number };
   // 设置单行：是否允许自助注册。
   multiTenantAuthSettings: { id: number; registrationEnabled: Flag };
+  // 外部身份（例如 GateMux 账号）与账号的对应；credential 是调用方加密后的凭据，这里只原样保存。
+  multiTenantExternalIdentity: { provider: string; subject: string; userId: string; credential: string | null; createdAt: number; updatedAt: number };
 };
 
 export type UserRecord = Omit<Selectable<Tables["multiTenantUser"]>, "settings" | "disabled"> & { settings: Record<string, unknown> | null; disabled: boolean };
@@ -63,6 +65,21 @@ const schema: ModuleSchema = {
         await db.schema.createTable("multiTenantAuthSettings")
           .addColumn("id", "integer", column => column.primaryKey())
           .addColumn("registrationEnabled", columnTypes(dialect).flag, column => column.notNull())
+          .$call(engine(dialect)).execute();
+      },
+    },
+    "0003ExternalIdentity": {
+      async up(db) {
+        const type = columnTypes(dialect);
+        await db.schema.createTable("multiTenantExternalIdentity")
+          .addColumn("provider", type.varchar(32), column => column.notNull())
+          .addColumn("subject", type.varchar(191), column => column.notNull())
+          .addColumn("userId", type.varchar(36), column => column.notNull())
+          .addColumn("credential", type.varchar(4096))
+          .addColumn("createdAt", "bigint", column => column.notNull())
+          .addColumn("updatedAt", "bigint", column => column.notNull())
+          .addPrimaryKeyConstraint("multiTenantExternalIdentityKey", ["provider", "subject"])
+          .addUniqueConstraint("multiTenantExternalIdentityUser", ["userId", "provider"])
           .$call(engine(dialect)).execute();
       },
     },
@@ -191,6 +208,19 @@ function accountStore(db: Kysely<Tables>, mysql: boolean) {
     },
     async expireWebSession(tokenHash: string) {
       await db.updateTable("multiTenantWebSession").set({ expiresAt: 0 }).where("tokenHash", "=", tokenHash).execute();
+    },
+    async getExternalIdentity(provider: string, subject: string) {
+      return db.selectFrom("multiTenantExternalIdentity").selectAll().where("provider", "=", provider).where("subject", "=", subject).executeTakeFirst();
+    },
+    async getExternalCredential(userId: string, provider: string) {
+      return (await db.selectFrom("multiTenantExternalIdentity").select("credential").where("userId", "=", userId).where("provider", "=", provider).executeTakeFirst())?.credential ?? null;
+    },
+    async createExternalIdentity(identity: Tables["multiTenantExternalIdentity"]) {
+      await db.insertInto("multiTenantExternalIdentity").values(identity).execute();
+    },
+    async writeExternalCredential(userId: string, provider: string, credential: string | null, at: number) {
+      return changed(await db.updateTable("multiTenantExternalIdentity").set({ credential, updatedAt: at })
+        .where("userId", "=", userId).where("provider", "=", provider).executeTakeFirst()) === 1;
     },
     async writeUserSettings(userId: string, settings: Record<string, unknown>, expectedRevision: number) {
       return changed(await db.updateTable("multiTenantUser").set({ settings: toJson(settings), settingsRevision: expectedRevision + 1 })

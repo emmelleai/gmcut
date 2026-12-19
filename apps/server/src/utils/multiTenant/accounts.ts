@@ -131,6 +131,12 @@ export async function loginUser(req: Request, res: Response, userName: string, p
   return setSession(req, res, result);
 }
 
+// 外部身份登录（GateMux 等）由调用方完成授权并加密凭据，这里建立或找到成员账号，把会话写回当前浏览器。
+export async function loginExternalUser(req: Request, res: Response, identity: { provider: string; subject: string; name: string; credential: string | null }) {
+  const result = await accessControl(() => accounts.loginExternal(identity.provider, identity.subject, identity.name, identity.credential));
+  return setSession(req, res, result);
+}
+
 export async function logoutUser(req: Request, res: Response) {
   assertUserRequest(req);
   const { name, role, path } = sessionScope(req);
@@ -149,7 +155,7 @@ export default {
   name: "identity",
   access: { public: [], shared: [], user: [], unaudited: [] },
   hostAccess: {
-    public: ["GET /api/multiTenant/captcha", "POST /api/multiTenant/login", "POST /api/multiTenant/logout"],
+    public: ["GET /api/multiTenant/captcha", "POST /api/multiTenant/login", "POST /api/multiTenant/logout", "GET /api/gatemux/web/login", "GET /api/gatemux/web/callback"],
     shared: ["POST /api/multiTenant/password", "GET /api/settings/get", "PUT /api/settings/save"],
     admin: ["/api/multiTenant/accounts/*"], unaudited: ["/api/settings/save"],
   },

@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { cloudStorageRoot } from "@/utils/storage";
+import { isWebLoginEnabled } from "@/utils/gatemux/webAuth";
 import type { Identity } from "./context";
 import { verifyCaptcha } from "./accounts";
 import { assertUserRequest, dataDirectory, requireAdmin } from "./control";
@@ -21,6 +22,8 @@ export { setupStepsSchema } from "./startup";
 export { modules } from "./modules";
 
 export async function registerUser(req: Request, res: Response, userName: string, password: string) {
+  // gmcut：成员用 GateMux 账号登录（首次登录即注册），不开放账号密码注册。
+  if (isWebLoginEnabled()) throw Object.assign(new Error("请使用 GateMux 账号登录"), { status: 403 });
   await verifyCaptcha(req, res, "register");
   const registration = requireCapability<Pick<typeof import("./accounts"), "registerUser">>("account.registration");
   return registration.registerUser(req, res, userName, password);
@@ -40,7 +43,7 @@ export async function userSession(req: Request) {
   if (!isEnabled()) return { user: null, enabled: false, cloudStorage };
   assertUserRequest(req);
   const user = await modules.identity.authenticate(req);
-  return { ...await moduleSession(user), user, enabled: true, cloudStorage };
+  return { ...await moduleSession(user), user, enabled: true, cloudStorage, gatemuxLogin: isWebLoginEnabled() };
 }
 
 export async function state(req: Request) {

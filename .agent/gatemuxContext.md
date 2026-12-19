@@ -318,15 +318,22 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
 
 - 登录：上游账号在基座 `packages/multiTenantScaffold/accounts.ts`，只有用户名密码登录（`loginWeb`），会话 Cookie 为 `toonflowWebSession`。需要新增“外部身份登录”：按 GateMux `user_id` 找到或创建账号并签发同样的会话，账号与 GateMux 身份的对应关系用新迁移建表（多租户数据库只用新迁移升级，见 [multiTenant.md](multiTenant.md)）。用户名密码注册对成员关闭，管理员仍用启动参数创建的账号登录后台。
 - 模型：创作功能只经接入点 `apps/server/src/utils/ai/platformModels.ts`（能力 `models.catalog`）调用模型。gmcut 新增一个提供 `models.catalog` 的 GateMux 模型服务模块：目录沿用现有 GateMux 文本与媒体供应商；`resolve` 时把当前用户的 access token 注入为凭证；`reserveSnapshot`、`finalize` 不在本地记账（费用由 GateMux 结算）；`capture` 返回的 `platformFunded` 与无计费记录时的任务状态，实现时按宿主 `utils/media/tasks.ts` 的校验确定。上游的计费模块（`wallet.service`）与模型服务模块在 SaaS 站点不安装。
-- 令牌：服务端用基座 `createSecret` 加密保存 refresh token，不下发前端；access token 只放内存。同一用户的刷新串行执行，多实例部署时用数据库锁保证同一时刻只有一个实例刷新。
+- 令牌：access token、refresh token 与过期时间一起用基座 `createSecret`（用途 `gatemuxCredential`）加密，存在成员外部身份的 `credential` 列，不下发前端。同一用户的刷新串行执行，多实例部署时用数据库锁保证同一时刻只有一个实例刷新（随模型服务模块实现）。
 - 回调接口：授权回调与安全事件回调放在模块自己的路由下，收到 `grant.revoked` 时按 `user_id` 清掉令牌并让该用户的会话失效，`app.suspended`、`app.archived` 时全站提示暂不可用。
+- 登录实现（2026-12-19 本地实测通过，未发布）：
+  - 基座账号新增外部身份：表 `multiTenantExternalIdentity`（迁移 `0003ExternalIdentity`，主键 provider + subject，每个账号每种外部身份一条），`useAccounts` 增加 `loginExternal`、`readExternalCredential`、`writeExternalCredential`。按 provider + subject 找到成员账号，没有时按注册开关新建（账号名取 GateMux 的 `email_masked`，同名加编号，密码为随机值），只签发成员会话。
+  - 接口 `GET /api/gatemux/web/login`（跳转授权页）与 `GET /api/gatemux/web/callback`（换令牌、读 `/v1/account/me`、登录），实现在 `apps/server/src/utils/gatemux/webAuth.ts`，在宿主身份模块的 `hostAccess.public` 里放行。授权流程状态（PKCE verifier、state、回调地址）封在加密的短期 Cookie `gmcutGatemuxLogin` 里（SameSite=Lax，只发给回调地址，10 分钟），多实例无需共享内存。失败时撤销这次授权并重定向到 `/?gatemuxLogin=<cancelled|expired|disabled|closed|uninitialized|failed>`，登录页据此提示（`uninitialized` 为站点还没有超级管理员）。
+  - 启用条件：多租户模式且渠道 `gatemuxAuth` 为真。会话返回 `gatemuxLogin: true`，成员登录页只显示“使用 GateMux 账号登录”，不显示账号密码表单和注册；服务端成员注册接口返回 403。成员账号页不显示“修改密码”（基座账号页的 `passwordLogin` 为假）。管理员仍用账号密码从后台入口登录。多租户下桌面端的轮询授权接口（`/api/gatemux/auth/*`）返回 404，`getCredential` 不读全局配置里的凭证。
+  - 环境变量：`GATEMUX_REDIRECT_URI`（回调地址，必须与应用登记的完全一致；不设时按请求的协议和主机拼出，反向代理后面可能是 http，正式站点必须设置）、`GATEMUX_CLIENT_SECRET`（签发后才设，启动时读取一次后从环境中删除）。
+  - 换令牌请求用 `application/x-www-form-urlencoded`，已实测可用。
+  - 本地实测：服务端加 `TOONFLOW_MODE=multiTenant TOONFLOW_SERVER_PORT=3000`、单独的 `TOONFLOW_DATA_DIR` 和指向 `http://127.0.0.1:5173/api/gatemux/web/callback` 的 `GATEMUX_REDIRECT_URI` 启动，前端 `bun run dev:web`，用 127.0.0.1 访问。首个超级管理员用 `TOONFLOW_ADMIN_USER`、`TOONFLOW_ADMIN_PASSWORD` 启动时创建，没有管理员时成员无法登录。
 - 公网收口：插件只允许管理员安装；FFmpeg、本地模型、CLI 供应商、网页抓取等在服务器上执行的能力关闭或隔离；设置上传大小与存储配额。开发前逐项核对上游多租户已屏蔽的工具清单。
 - 企业团队（可选，未定）：可按 GateMux `account_id` 与 `org:profile` 自动建 gmcut 团队，对接上游团队与项目共享。需要用户确认后再做。
 
 ### 现有应用需要调整的配置（在 GateMux 开发者后台，由用户操作）
 
 - 回调地址：增加网页回调地址，例如 `https://gmcut.gatemux.cn/api/<模块路由>/callback`。改回调地址需要重新审核（约 3 个工作日），应先于开发提交。
-- 权限：增加 `openid`（取 `sub`），企业团队要用时再加 `org:profile`；扩大权限需要重新审核，`org:profile` 属于敏感级别，需要验证官网与回调域名。
+- 权限：登录用已有的 `account:read` 调 `/v1/account/me` 取 `user_id`，不需要加 `openid`。企业团队要用时再加 `org:profile`；扩大权限需要重新审核，`org:profile` 属于敏感级别，需要验证官网与回调域名。
 - `client_secret`：网页后端应使用。签发后轮询式授权是否也要求带上，文档没有说明，签发前先向 GateMux 确认，避免影响已发布的桌面端。
 - 可信出口 IP：应用级设置，对同一应用的所有令牌生效。桌面端出口不固定，**沿用同一应用时不能填写**。
 - 安全事件回调地址：上线前登记。

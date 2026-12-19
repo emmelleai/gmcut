@@ -8,7 +8,25 @@ import { registerLanguage } from "@/lib/i18n";
 import { hasTenantModule, tenantProvider, tenantWeb } from "@/pages/multiTenant/modules";
 import moduleUnavailable from "@/pages/multiTenant/moduleUnavailable.vue";
 import type { Session } from "@/stores/multiTenant";
-import { applySite, brandLogo, brandName, cloudStorage, currentUser, customLogo, memberSession, publicWeb, site } from "@/stores/multiTenant";
+import { applySite, brandLogo, brandName, cloudStorage, currentUser, customLogo, gatemuxLogin, memberSession, publicWeb, site } from "@/stores/multiTenant";
+
+// GateMux 登录失败时服务端带着原因回到首页；读出后从地址栏去掉，刷新不再提示。
+function readGatemuxLoginError() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get("gatemuxLogin");
+  if (!code) return "";
+  params.delete("gatemuxLogin");
+  const rest = params.toString();
+  window.history.replaceState(window.history.state, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+  const messages: Record<string, string> = {
+    cancelled: translate("已取消 GateMux 授权"),
+    expired: translate("登录已过期，请重新登录"),
+    disabled: translate("账号已禁用"),
+    closed: translate("当前已关闭注册，请联系管理员创建账号"),
+    uninitialized: translate("站点尚未初始化，请联系管理员"),
+  };
+  return messages[code] ?? translate("GateMux 登录失败，请稍后重试");
+}
 
 function readSession() {
   return http<Session>({ method: "GET", url: "/api/multiTenant/session", headers: { "Accept-Language": locale.value } });
@@ -16,6 +34,7 @@ function readSession() {
 
 export async function initializeMultiTenant(): Promise<{ session: Session; app?: App<Element>; stop?: () => void }> {
   const session = await readSession();
+  const gatemuxLoginError = readGatemuxLoginError();
   let sessionExpired = false;
   try {
     sessionExpired = sessionStorage.getItem(sessionExpiredKey) === "1";
@@ -24,6 +43,7 @@ export async function initializeMultiTenant(): Promise<{ session: Session; app?:
   currentUser.value = session.user;
   publicWeb.value = session.enabled;
   cloudStorage.value = session.cloudStorage;
+  gatemuxLogin.value = !!session.gatemuxLogin;
   if (!session.enabled) return { session };
 
   const current = shallowRef(session);
@@ -85,7 +105,9 @@ export async function initializeMultiTenant(): Promise<{ session: Session; app?:
     const imageUrl = site.value.loginImageUrl;
     return h(login, {
       ...shared, admin: !!adminPath,
-      registrationEnabled: !adminPath && !!tenantProvider("account.registration") && !!current.value.registrationEnabled,
+      registrationEnabled: !adminPath && !current.value.gatemuxLogin && !!tenantProvider("account.registration") && !!current.value.registrationEnabled,
+      externalLogins: current.value.gatemuxLogin ? [{ label: translate("使用 GateMux 账号登录"), url: "/api/gatemux/web/login" }] : [],
+      externalOnly: !!current.value.gatemuxLogin, loginError: gatemuxLoginError,
       sessionExpired, onAuthenticated: () => window.location.reload(),
       notice: !adminPath && maintenance?.enabled ? [maintenance.message || translate("站点维护中，请稍后再来"),
         ...maintenance.endsAt ? [`${translate("预计结束时间")} ${new Intl.DateTimeFormat(locale.value, { dateStyle: "medium", timeStyle: "short" }).format(maintenance.endsAt)}`] : []].join("\n") : "",
