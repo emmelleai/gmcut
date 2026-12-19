@@ -1,0 +1,21 @@
+{
+  "name": "@toonflow/multi-tenant-gatemux",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server": "./server/index.ts"
+  },
+  "scripts": {
+    "dev": "bun ../../multiTenantScaffold/build/cli.ts dev gatemux:gatemux",
+    "build": "bun ../../multiTenantScaffold/build/cli.ts build gatemux:gatemux",
+    "typecheck": "tsc",
+    "package": "bun ../../multiTenantScaffold/build/cli.ts package gatemux:gatemux"
+  },
+  "dependencies": {
+    "@toonflow/multi-tenant-scaffold": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}

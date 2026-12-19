@@ -52,6 +52,8 @@ export async function moduleImports(): Promise<Readonly<Record<string, unknown>>
     "utils/fileHttp": await import("@/utils/fileHttp"),
     "utils/channel": await import("@/utils/channel"),
     "utils/ai/platformModels": await import("@/utils/ai/platformModels"),
+    // gmcut：GateMux 模型服务，由 gatemux 模块交给宿主。
+    "utils/gatemux/platform": await import("@/utils/gatemux/platform"),
     "utils/ai/provider": await import("@/utils/ai/provider"),
     "utils/media/builtin": await import("@/utils/media/builtin"),
     "utils/media/provider": await import("@/utils/media/provider"),

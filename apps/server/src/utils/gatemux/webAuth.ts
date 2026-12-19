@@ -4,7 +4,7 @@ import type { Request, Response } from "express";
 import { createSecret } from "@toonflow/multi-tenant-scaffold";
 import { getChannelInfo } from "@/utils/channel";
 import { loginExternalUser } from "@/utils/multiTenant/accounts";
-import { dataDirectory } from "@/utils/multiTenant/control";
+import { accessControl, accounts, dataDirectory } from "@/utils/multiTenant/control";
 import { isEnabled } from "@/utils/multiTenant/mode";
 import { apiUrl, clientId, scopes } from "./auth";
 
@@ -21,6 +21,9 @@ const provider = "gatemux";
 const callbackPath = "/api/gatemux/web/callback";
 const flowCookie = "gmcutGatemuxLogin";
 const flowLifetime = 10 * 60_000;
+// 交给模型调用的 access token 至少还能用这么久，媒体任务提交后还要轮询一段时间。
+const refreshMargin = 20 * 60_000;
+const refreshing = new Map<string, Promise<string>>();
 const secret = createSecret(dataDirectory);
 // 签发 client_secret 后换令牌和刷新都必须带上；只在启动时读取一次，不留给之后加载的插件和子进程。
 const clientSecret = process.env.GATEMUX_CLIENT_SECRET?.trim() || undefined;
@@ -82,6 +85,18 @@ function upstreamCode(data: unknown) {
   return typeof error === "string" ? error : typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "";
 }
 
+function toCredential(tokens: z.infer<typeof tokenResponse>, accountId: string | null): GatemuxWebCredential {
+  const now = Date.now();
+  return {
+    accessToken: tokens.access_token,
+    accessExpiresAt: now + tokens.expires_in * 1000,
+    refreshToken: tokens.refresh_token,
+    refreshExpiresAt: now + (tokens.refresh_expires_in ?? 90 * 86400) * 1000,
+    scope: tokens.scope ?? scopes.join(" "),
+    accountId,
+  };
+}
+
 /** 跳转到 GateMux 授权页。 */
 export async function startWebLogin(req: Request, res: Response) {
   if (!isWebLoginEnabled() || res.locals.adminPath) throw Object.assign(new Error("接口不存在"), { status: 404 });
@@ -140,15 +155,7 @@ export async function finishWebLogin(req: Request, res: Response) {
     return backToLogin(res, "failed");
   }
 
-  const now = Date.now();
-  const credential: GatemuxWebCredential = {
-    accessToken: tokens.data.access_token,
-    accessExpiresAt: now + tokens.data.expires_in * 1000,
-    refreshToken: tokens.data.refresh_token,
-    refreshExpiresAt: now + (tokens.data.refresh_expires_in ?? 90 * 86400) * 1000,
-    scope: tokens.data.scope ?? scopes.join(" "),
-    accountId: account.data.account_id ?? null,
-  };
+  const credential = toCredential(tokens.data, account.data.account_id ?? null);
   try {
     await loginExternalUser(req, res, {
       provider,
@@ -166,4 +173,49 @@ export async function finishWebLogin(req: Request, res: Response) {
     return backToLogin(res, "failed");
   }
   res.set("Cache-Control", "no-store").redirect(303, "/");
+}
+
+function reauthorize(): never {
+  throw Object.assign(new Error("GateMux 授权已失效，请退出登录后重新用 GateMux 账号登录"), { status: 401 });
+}
+
+async function readAccessToken(userId: string) {
+  const sealed = await accessControl(() => accounts.readExternalCredential(userId, provider));
+  const credential = sealed ? await secret.open(sealed, "gatemuxCredential").catch(() => undefined) as GatemuxWebCredential | undefined : undefined;
+  if (typeof credential?.accessToken !== "string" || typeof credential.refreshToken !== "string") reauthorize();
+  if (credential.accessExpiresAt - Date.now() > refreshMargin) return credential.accessToken;
+  if (credential.refreshExpiresAt <= Date.now()) reauthorize();
+  const token = await gatemux("/v1/oauth/token", {
+    form: {
+      grant_type: "refresh_token", refresh_token: credential.refreshToken, client_id: clientId,
+      ...clientSecret ? { client_secret: clientSecret } : {},
+    },
+  });
+  const tokens = token.status === 200 ? tokenResponse.safeParse(token.data) : undefined;
+  if (!tokens?.success) {
+    console.warn(`[GateMux 授权] 续期失败（${token.status}${upstreamCode(token.data) ? `，${upstreamCode(token.data)}` : ""}）`);
+    // 授权被撤销、过期或成员在 GateMux 停用：清掉保存的令牌，请成员重新登录。
+    if (token.status === 400 || token.status === 401) {
+      await accessControl(() => accounts.writeExternalCredential(userId, provider, null));
+      reauthorize();
+    }
+    throw Object.assign(new Error("GateMux 暂时无法续期授权，请稍后重试"), { status: 502 });
+  }
+  const next = toCredential(tokens.data, credential.accountId);
+  await accessControl(async () => accounts.writeExternalCredential(userId, provider, await secret.seal(next, "gatemuxCredential")));
+  return next.accessToken;
+}
+
+/**
+ * 成员调用 GateMux 模型用的 access token；剩余有效期不足 20 分钟时先用 refresh token 续期（GateMux 每次续期都轮换 refresh token）。
+ * ACT: 同一成员的续期只在本进程内串行。多实例同时续期同一成员时，晚到的一方用的是刚被轮换的旧 refresh token，
+ * 10 秒内 GateMux 视为重试、之后视为泄露并作废整个授权；多实例部署时改为按成员加数据库锁再续期。
+ */
+export function memberAccessToken(userId: string) {
+  let pending = refreshing.get(userId);
+  if (!pending) {
+    pending = readAccessToken(userId).finally(() => refreshing.delete(userId));
+    refreshing.set(userId, pending);
+  }
+  return pending;
 }

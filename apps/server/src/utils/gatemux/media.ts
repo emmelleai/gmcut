@@ -8,7 +8,9 @@ import providerSource from "./mediaProvider.ts" with { type: "text" };
 
 export const mediaProviderId = "gatemux";
 const marker = "// gmcut builtin GateMux media provider\n";
-const content = marker + (providerSource as unknown as string);
+/** 随应用发布的 GateMux 媒体供应商源码；多租户站点不安装到数据目录，直接按源码加载。 */
+export const mediaProviderSource = providerSource as unknown as string;
+const content = marker + mediaProviderSource;
 
 /**
  * GateMux 渠道下确保数据目录中安装了随应用发布的 GateMux 媒体供应商，版本变化时更新。

@@ -16,7 +16,8 @@ export default createMultiTenantConfig({
   provides: [
     "wallet.service"
   ],
-  bundle: true,
+  // gmcut：SaaS 站点的模型由 gatemux 模块提供、费用由 GateMux 结算，官方模型服务与账务模块不随站点预装。
+  bundle: false,
   api: "module",
   entries: {
     server: "server/index.ts",

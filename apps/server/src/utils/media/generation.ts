@@ -6,7 +6,7 @@ import { aspectRatioPattern, getQuoteTotal, type Provider, type ProviderTaskData
 import type { GeneratedMedia, MediaGenerationRequest, MediaModel, MediaReference } from "@toonflow/tools-scaffold/runtime";
 import conf from "@/utils/conf";
 import { compareModelIndex, getAccountProvider, isProviderDisabled, withOfficialBalanceHint } from "@/utils/ai/provider";
-import { getMediaProvider, listMediaProviders, loadMediaProviderSource } from "@/utils/media/provider";
+import { getMediaProvider, listMediaProviders, loadMediaProviderSource, validateMediaProviderSource } from "@/utils/media/provider";
 import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
 import { withWorkspaceWrite } from "@/utils/workspace/projects";
 import { beginGeneration, getProviderPrice } from "@/utils/media/billing";
@@ -15,7 +15,7 @@ import { platformModels } from "@/utils/ai/platformModels";
 import type { EmptyModelReporter, MediaUpstream, PlatformTarget } from "@/utils/ai/platformModels";
 import { isEnabled } from "@/utils/multiTenant/mode";
 import type { TaskLog } from "@/utils/media/taskLog";
-import { ensureMediaProvider as ensureGatemuxMediaProvider, isMediaAvailable as isGatemuxMediaAvailable, withMediaCredential as withGatemuxCredential } from "@/utils/gatemux/media";
+import { ensureMediaProvider as ensureGatemuxMediaProvider, isMediaAvailable as isGatemuxMediaAvailable, mediaProviderId as gatemuxProviderId, mediaProviderSource, withMediaCredential as withGatemuxCredential } from "@/utils/gatemux/media";
 
 const maxMediaSize = 100 * 1024 * 1024;
 export type MediaGenerationCheckpoint = {
@@ -87,20 +87,24 @@ export async function listMediaModels(onEmpty?: EmptyModelReporter): Promise<Med
   const installedProviders = await listMediaProviders();
   installedProviders.sort((left, right) => Number(right.id === "toonflow") - Number(left.id === "toonflow"));
   // ACT: 模型能力以已安装源码为准，读取目录不请求在线预设；旧源码需更新后才能获得新增能力。
-  return installedProviders.filter(provider => (provider.id !== "toonflow" || !!getAccountProvider()) && !isProviderDisabled("media", provider.id) && isGatemuxMediaAvailable(provider.id)).flatMap(provider => provider.models.toSorted(compareModelIndex).flatMap(model => {
-    if (model.type !== "image" && model.type !== "video" && model.type !== "audio") return [];
-    return [{
-      providerId: provider.id, providerLabel: provider.label, modelId: model.id, label: model.label, type: model.type, tags: model.tags, icon: model.icon,
-      supportsPrice: "supportsPrice" in provider && provider.supportsPrice === true,
-      rules: model.rules,
-      mode: model.mode, durationResolutionMap: model.durationResolutionMap, audio: model.audio,
-      ...(model.type === "audio" ? { voices: model.voices } : {}),
-      ...(model.type === "image" ? {
-        imageSizes: imageOptions(model.imageSizes, /^[^\u0000-\u001f\u007f]+$/),
-        imageRatios: imageOptions(model.imageRatios, aspectRatioPattern),
-      } : {}),
-    } as MediaModel];
-  }));
+  return installedProviders.filter(provider => (provider.id !== "toonflow" || !!getAccountProvider()) && !isProviderDisabled("media", provider.id) && isGatemuxMediaAvailable(provider.id))
+    .flatMap(provider => provider.models.toSorted(compareModelIndex).flatMap(model => catalogMediaModel(provider, model)));
+}
+
+/** 供应商里的一个模型在创作端目录中的样子；文本模型返回空数组。 */
+export function catalogMediaModel(provider: { id: string; label: string; supportsPrice?: boolean }, model: ReturnType<typeof validateMediaProviderSource>["models"][number]): MediaModel[] {
+  if (model.type !== "image" && model.type !== "video" && model.type !== "audio") return [];
+  return [{
+    providerId: provider.id, providerLabel: provider.label, modelId: model.id, label: model.label, type: model.type, tags: model.tags, icon: model.icon,
+    supportsPrice: provider.supportsPrice === true,
+    rules: model.rules,
+    mode: model.mode, durationResolutionMap: model.durationResolutionMap, audio: model.audio,
+    ...(model.type === "audio" ? { voices: model.voices } : {}),
+    ...(model.type === "image" ? {
+      imageSizes: imageOptions(model.imageSizes, /^[^\u0000-\u001f\u007f]+$/),
+      imageRatios: imageOptions(model.imageRatios, aspectRatioPattern),
+    } : {}),
+  } as MediaModel];
 }
 
 export async function readReference(cwd: string, reference: MediaReference, mediaType: string, signal?: AbortSignal): Promise<Extract<MediaInput, { type: "base64" }>> {
@@ -256,13 +260,17 @@ async function preparePriceRequest(directory: string | undefined, mediaType: "im
 
 export async function getMediaPrice(directory: string | undefined, mediaType: "image" | "video" | "audio", request: MediaGenerationRequest, signal?: AbortSignal, fresh = false, videoDurations?: number[]) {
   signal?.throwIfAborted();
-  if (isEnabled()) {
+  // gmcut：多租户站点的 GateMux 模型与桌面端一样按 GateMux 公开价目估价（不需要成员授权），实际以 GateMux 扣费为准。
+  const gatemuxPrice = isEnabled() && request.providerId === gatemuxProviderId;
+  if (isEnabled() && !gatemuxPrice) {
     const models = platformModels();
     const quote = await models.quoteRequest(mediaType, request.providerId, request.modelId, request);
     if (!quote) return null;
     return { ...quote, price: `${quote.amount} ${quote.unit}`, tips: translateMessage("平台售价，按实际用量结算"), totalAmount: getQuoteTotal(quote.amount) };
   }
-  const { provider } = await configuredProvider(request, mediaType, signal, directory);
+  const { provider } = gatemuxPrice
+    ? { provider: await loadMediaProviderSource(mediaProviderSource, {}, signal, undefined, directory) }
+    : await configuredProvider(request, mediaType, signal, directory);
   if (!provider.getPrice) return null;
   const prepared = await preparePriceRequest(directory, mediaType, request, signal);
   signal?.throwIfAborted();

@@ -327,6 +327,12 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
   - 环境变量：`GATEMUX_REDIRECT_URI`（回调地址，必须与应用登记的完全一致；不设时按请求的协议和主机拼出，反向代理后面可能是 http，正式站点必须设置）、`GATEMUX_CLIENT_SECRET`（签发后才设，启动时读取一次后从环境中删除）。
   - 换令牌请求用 `application/x-www-form-urlencoded`，已实测可用。
   - 本地实测：服务端加 `TOONFLOW_MODE=multiTenant TOONFLOW_SERVER_PORT=3000`、单独的 `TOONFLOW_DATA_DIR` 和指向 `http://127.0.0.1:5173/api/gatemux/web/callback` 的 `GATEMUX_REDIRECT_URI` 启动，前端 `bun run dev:web`，用 127.0.0.1 访问。首个超级管理员用 `TOONFLOW_ADMIN_USER`、`TOONFLOW_ADMIN_PASSWORD` 启动时创建，没有管理员时成员无法登录。
+- 模型服务实现（2026-12-19，未实测）：
+  - 新模块 `packages/multiTenant/gatemux`（槽位 `gatemux`，包 `gmcut.gatemux`）提供 `models.catalog`，实现在宿主 `apps/server/src/utils/gatemux/platform.ts`，经模块 SDK 路径 `@toonflow/multi-tenant-scaffold/host/utils/gatemux/platform` 交给模块。官方 `models`、`billing` 的 `bundle` 改为 `false`（两者都提供或依赖模型能力，同时预装会因“服务能力重复”无法加载）。
+  - 目录：文本模型来自 GateMux `/v1/models`（全站共用 10 分钟缓存，用成员自己的授权读取），媒体模型来自与单机版同一份 `mediaProvider.ts`；对外供应商 ID 为 `gatemux`。超级管理员没有 GateMux 授权，文本目录为空。
+  - 调用：`resolve` 时取当前成员的 access token 注入上游配置；媒体任务在 `capture` 时把成员编号与模型封进 `modelRouteCipher`（用途 `gatemuxRoute`），后台继续或重启恢复时按它取该成员的授权。`capture` 返回 `platformFunded: true`，站点不预占、不结算，`quote` 为空。
+  - 续期：`webAuth.ts` 的 `memberAccessToken` 在剩余有效期不足 20 分钟时用 refresh token 续期并写回；续期返回 400/401 时清掉保存的令牌并提示重新登录。续期只在本进程内按成员串行，多实例部署前需改为数据库锁。
+  - 错误提示：媒体生成的 GateMux 错误在 `mediaProvider.ts` 按错误码与 `budget_exceeded` 的 `window` 转成中文提示（单机版同样受益）。文本生成和对话的错误目前仍被宿主统一换成“模型请求失败，请稍后重试”（`routes/ai/generate.ts`、`agent/runtime/requests.ts` 对平台路由不透传原因），待后续放行 GateMux 的友好提示。
 - 公网收口：插件只允许管理员安装；FFmpeg、本地模型、CLI 供应商、网页抓取等在服务器上执行的能力关闭或隔离；设置上传大小与存储配额。开发前逐项核对上游多租户已屏蔽的工具清单。
 - 企业团队（可选，未定）：可按 GateMux `account_id` 与 `org:profile` 自动建 gmcut 团队，对接上游团队与项目共享。需要用户确认后再做。
 

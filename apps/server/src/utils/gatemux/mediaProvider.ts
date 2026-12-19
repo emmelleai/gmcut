@@ -21,12 +21,27 @@ function apiKey(context: Context) {
 }
 
 const errorHints: Record<string, string> = {
-  insufficient_balance: "GateMux 余额不足，请充值后重试",
+  insufficient_balance: "GateMux 余额不足，请充值后重试（企业账号请联系企业管理员）",
   budget_exceeded: "已达到消费上限，可在 GateMux 控制台调整本应用的每月消费上限",
   credential_invalid: "GateMux 授权已失效，请重新授权",
   scope_denied: "当前授权缺少媒体生成权限，请重新授权",
   model_not_allowed: "该模型未在应用中开放",
   moderation_blocked: "内容未通过审核，请修改提示词或参考素材",
+  app_rate_limited: "请求太频繁，请稍后再试",
+  gateway_busy: "GateMux 服务繁忙，请稍后再试",
+  upstream_unavailable: "模型服务暂时不可用，请稍后再试",
+  member_disabled: "你的企业账号已被停用，请联系企业管理员",
+  workspace_unavailable: "所在企业的 GateMux 工作区暂不可用，请联系企业管理员",
+  realname_required: "请先在 GateMux 完成实名认证",
+};
+// 429 budget_exceeded 按触发的预算窗口给出各自的处理办法。
+const budgetHints: Record<string, string> = {
+  app_monthly: "本应用本月的消费已达上限，可在 GateMux 控制台调高 gmcut 的每月上限",
+  member_daily: "你今天在企业中的消费已达上限，请联系企业管理员",
+  member_monthly: "你本月在企业中的消费已达上限，请联系企业管理员",
+  daily: "账户今天的预算已用完，可在 GateMux 控制台调整",
+  monthly: "账户本月的预算已用完，可在 GateMux 控制台调整",
+  app_per_request: "单次请求费用超过上限，请换用更便宜的模型或降低时长、分辨率",
 };
 
 async function request(context: Context, url: string, init: { method?: string; body?: unknown } = {}) {
@@ -53,6 +68,8 @@ function failure(title: string, status: number, text: string, definite: boolean)
   const error = body?.error as { code?: unknown; message?: unknown } | string | undefined;
   const code = typeof error === "string" ? error : error?.code;
   let hint = typeof code === "string" ? errorHints[code] : undefined;
+  const budgetWindow = (typeof error === "object" ? (error as { window?: unknown }).window : undefined) ?? (body as { window?: unknown } | null)?.window;
+  if (code === "budget_exceeded" && typeof budgetWindow === "string") hint = budgetHints[budgetWindow] ?? hint;
   if (code === "moderation_blocked") {
     const riskWords = body?.risk_words;
     const words = Array.isArray(riskWords) ? riskWords.filter(item => typeof item === "string").join("、") : "";

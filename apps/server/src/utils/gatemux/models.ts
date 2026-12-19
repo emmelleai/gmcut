@@ -36,10 +36,15 @@ async function fetchModels() {
     clearCredential();
     return;
   }
+  conf.set("gatemuxModels", { fetchedAt: Date.now(), models: parseModels(status, data) });
+}
+
+/** 从 GET /v1/models 的响应里取文本模型。 */
+export function parseModels(status: number, data: unknown): GatemuxModelCache["models"] {
   const items = (data as { data?: unknown } | null)?.data;
   if (status !== 200 || !Array.isArray(items)) throw Object.assign(new Error(`读取 GateMux 模型列表失败（${status}）`), { status: 502 });
   // 只取支持 OpenAI Chat Completions 协议的对话模型；图片、视频、语音模型在媒体供应商中接入。
-  const models = items.flatMap((item: { id?: unknown; name?: unknown; protocols?: unknown; contextWindow?: unknown; maxTokens?: unknown }) => {
+  return items.flatMap((item: { id?: unknown; name?: unknown; protocols?: unknown; contextWindow?: unknown; maxTokens?: unknown }) => {
     if (typeof item?.id !== "string" || !item.id.trim()) return [];
     if (!Array.isArray(item.protocols) || !item.protocols.includes("openai-completions")) return [];
     const contextWindow = positiveInteger(item.contextWindow);
@@ -51,7 +56,6 @@ async function fetchModels() {
       ...(contextWindow && maxOutputTokens ? { contextWindow, maxOutputTokens } : {}),
     }];
   });
-  conf.set("gatemuxModels", { fetchedAt: Date.now(), models });
 }
 
 /**

@@ -495,6 +495,16 @@
         "vue": "^3.5.42",
       },
     },
+    "packages/multiTenant/gatemux": {
+      "name": "@toonflow/multi-tenant-gatemux",
+      "version": "1.0.0",
+      "dependencies": {
+        "@toonflow/multi-tenant-scaffold": "workspace:*",
+      },
+      "devDependencies": {
+        "typescript": "~6.0.3",
+      },
+    },
     "packages/multiTenant/market": {
       "name": "@toonflow/multi-tenant-market",
       "version": "1.0.0",
@@ -1912,6 +1922,8 @@
     "@toonflow/multi-tenant-clientdelivery": ["@toonflow/multi-tenant-clientdelivery@workspace:packages/multiTenant/clientDelivery"],
 
     "@toonflow/multi-tenant-database": ["@toonflow/multi-tenant-database@workspace:packages/multiTenant/database"],
+
+    "@toonflow/multi-tenant-gatemux": ["@toonflow/multi-tenant-gatemux@workspace:packages/multiTenant/gatemux"],
 
     "@toonflow/multi-tenant-market": ["@toonflow/multi-tenant-market@workspace:packages/multiTenant/market"],
 
@@ -3496,6 +3508,8 @@
     "@toonflow/multi-tenant-clientdelivery/typescript": ["typescript@6.0.3", "https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
     "@toonflow/multi-tenant-database/typescript": ["typescript@6.0.3", "https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
+
+    "@toonflow/multi-tenant-gatemux/typescript": ["typescript@6.0.3", "https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
     "@toonflow/multi-tenant-market/typescript": ["typescript@6.0.3", "https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
