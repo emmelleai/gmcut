@@ -179,10 +179,15 @@ function reauthorize(): never {
   throw Object.assign(new Error("GateMux 授权已失效，请退出登录后重新用 GateMux 账号登录"), { status: 401 });
 }
 
-async function readAccessToken(userId: string) {
+async function openCredential(userId: string) {
   const sealed = await accessControl(() => accounts.readExternalCredential(userId, provider));
   const credential = sealed ? await secret.open(sealed, "gatemuxCredential").catch(() => undefined) as GatemuxWebCredential | undefined : undefined;
-  if (typeof credential?.accessToken !== "string" || typeof credential.refreshToken !== "string") reauthorize();
+  return typeof credential?.accessToken === "string" && typeof credential.refreshToken === "string" ? credential : undefined;
+}
+
+async function readAccessToken(userId: string) {
+  const credential = await openCredential(userId);
+  if (!credential) reauthorize();
   if (credential.accessExpiresAt - Date.now() > refreshMargin) return credential.accessToken;
   if (credential.refreshExpiresAt <= Date.now()) reauthorize();
   const token = await gatemux("/v1/oauth/token", {
@@ -218,4 +223,22 @@ export function memberAccessToken(userId: string) {
     refreshing.set(userId, pending);
   }
   return pending;
+}
+
+/** GateMux 用户编号对应的成员账号编号；没有用 GateMux 登录过时返回 null。 */
+export function findMember(gatemuxUserId: string) {
+  return accessControl(() => accounts.findExternalUser(provider, gatemuxUserId));
+}
+
+/**
+ * 清掉成员保存的 GateMux 令牌，成员下次调用模型时提示重新登录。
+ * 传入令牌指纹（sha256 十六进制的前 16 位）时，只在保存的令牌属于被撤销的那次授权时才清：成员已重新登录拿到新授权的，不受迟到或重发的事件影响。
+ */
+export async function clearMemberCredential(userId: string, fingerprints?: string[]) {
+  if (fingerprints?.length) {
+    const credential = await openCredential(userId);
+    const fingerprint = (token: string) => createHash("sha256").update(token).digest("hex").slice(0, 16);
+    if (!credential || ![credential.accessToken, credential.refreshToken].some(token => fingerprints.includes(fingerprint(token)))) return;
+  }
+  await accessControl(() => accounts.writeExternalCredential(userId, provider, null));
 }

@@ -155,7 +155,7 @@ export default {
   name: "identity",
   access: { public: [], shared: [], user: [], unaudited: [] },
   hostAccess: {
-    public: ["GET /api/multiTenant/captcha", "POST /api/multiTenant/login", "POST /api/multiTenant/logout", "GET /api/gatemux/web/login", "GET /api/gatemux/web/callback"],
+    public: ["GET /api/multiTenant/captcha", "POST /api/multiTenant/login", "POST /api/multiTenant/logout", "GET /api/gatemux/web/login", "GET /api/gatemux/web/callback", "POST /api/gatemux/web/events"],
     shared: ["POST /api/multiTenant/password", "GET /api/settings/get", "PUT /api/settings/save"],
     admin: ["/api/multiTenant/accounts/*"], unaudited: ["/api/settings/save"],
   },

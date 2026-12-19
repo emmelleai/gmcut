@@ -277,6 +277,10 @@ function createAccounts(dataDirectory: string) {
         return createWebSession(db, { id: user.id, userName: user.userName, role: "user" }, user.authVersion);
       });
     },
+    /** 外部身份对应的成员账号编号；没有时返回 null。 */
+    async findExternalUser(provider: string, subject: string) {
+      return (await (await getDatabase())?.getExternalIdentity(externalProviderSchema.parse(provider), externalSubjectSchema.parse(subject)))?.userId ?? null;
+    },
     /** 成员在某个外部身份下保存的加密凭据；没有时返回 null。 */
     async readExternalCredential(userId: string, provider: string) {
       return await (await getDatabase())?.getExternalCredential(userIdSchema.parse(userId), externalProviderSchema.parse(provider)) ?? null;

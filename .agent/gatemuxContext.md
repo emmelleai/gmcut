@@ -333,6 +333,12 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
   - 调用：`resolve` 时取当前成员的 access token 注入上游配置；媒体任务在 `capture` 时把成员编号与模型封进 `modelRouteCipher`（用途 `gatemuxRoute`），后台继续或重启恢复时按它取该成员的授权。`capture` 返回 `platformFunded: true`，站点不预占、不结算，`quote` 为空。
   - 续期：`webAuth.ts` 的 `memberAccessToken` 在剩余有效期不足 20 分钟时用 refresh token 续期并写回；续期返回 400/401 时清掉保存的令牌并提示重新登录。续期只在本进程内按成员串行，多实例部署前需改为数据库锁。
   - 错误提示：媒体生成的 GateMux 错误在 `mediaProvider.ts` 按错误码与 `budget_exceeded` 的 `window` 转成中文提示（单机版同样受益）。文本生成和对话：模型 SDK 把上游错误拼成“状态码 + 错误正文”的文字，`platform.ts` 的 `run` 按其中的 GateMux 错误码（含预算窗口）或状态码换成中文提示并带 code `GATEMUX_ERROR`；宿主 `routes/ai/generate.ts`、`agent/runtime/requests.ts` 对平台路由原本只显示通用提示，改为带这个 code 的原样显示。已开始输出后才出错的仍是通用提示。
+- 安全事件回调（2026-12-19，未实测）：接口 `POST /api/gatemux/web/events`（公开，`app.ts` 对它单独按原始请求体解析），实现在 `utils/gatemux/securityEvents.ts`。
+  - 验签：请求头 `x-gatemux-event-id`、`x-gatemux-timestamp`（秒）、`x-gatemux-signature`（十六进制 ED25519）；签名内容为 `gatemux-security-event/v1`、事件编号、本应用 client_id、时间戳、请求体 SHA-256 十六进制五行以 `\n` 连接；时间差超过 300 秒拒绝。公钥取 `https://rest.gatemux.cn/.well-known/jwks.json`（缓存 1 小时，验不过时最多 5 分钟重读一次，逐个公钥尝试）。成功 204，签名不对 401，格式不对 400；GateMux 对非 2xx 按退避重试约 2 小时。
+  - `grant.revoked`：按 `data.user_id` 找到成员，保存的令牌指纹（sha256 前 16 位十六进制）在 `data.token_fingerprints` 里时清掉令牌；成员已重新登录换了新授权的不受影响。处理可重复执行，不另做去重。没有让成员的站点登录失效：下次调用模型时提示重新用 GateMux 登录。
+  - `app.suspended`、`app.archived`、`app.restored`：按 `created_at` 取最新状态，记在数据目录的 `gatemuxApp.json`；暂停或下线时模型调用直接提示不可用。多实例部署需改存数据库。
+  - `grant.budget_exhausted`、`test` 只确认收到。文本模型调用返回 401 时也清掉该成员的令牌。
+  - 上线前在 GateMux 开发者后台“接入 → 安全事件回调”登记 `https://<站点>/api/gatemux/web/events`（必须 https、公网可达），用“发送测试事件”确认返回 204。
 - 公网收口：插件只允许管理员安装；FFmpeg、本地模型、CLI 供应商、网页抓取等在服务器上执行的能力关闭或隔离；设置上传大小与存储配额。开发前逐项核对上游多租户已屏蔽的工具清单。
 - 企业团队（可选，未定）：可按 GateMux `account_id` 与 `org:profile` 自动建 gmcut 团队，对接上游团队与项目共享。需要用户确认后再做。
 
@@ -342,7 +348,7 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
 - 权限：登录用已有的 `account:read` 调 `/v1/account/me` 取 `user_id`，不需要加 `openid`。企业团队要用时再加 `org:profile`；扩大权限需要重新审核，`org:profile` 属于敏感级别，需要验证官网与回调域名。
 - `client_secret`：网页后端应使用。签发后轮询式授权是否也要求带上，文档没有说明，签发前先向 GateMux 确认，避免影响已发布的桌面端。
 - 可信出口 IP：应用级设置，对同一应用的所有令牌生效。桌面端出口不固定，**沿用同一应用时不能填写**。
-- 安全事件回调地址：上线前登记。
+- 安全事件回调地址：上线前登记 `https://<站点>/api/gatemux/web/events`。
 - 用量统计：网页版与桌面端共用 client_id，GateMux 后台的应用用量不再区分两端。
 
 ### 待确认
