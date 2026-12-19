@@ -121,7 +121,7 @@ jobs:
             "",
             "- 💻 **Windows**：双击下载的安装包，按提示完成安装。",
             "- 🍎 **Mac（macOS 14 及以上）**：双击下载的 `.pkg`，按提示继续安装；安装期间会自动下载并准备必要运行时，完成后从“应用程序”打开 gmcut。",
-            "- 🐧 **Linux（Debian / Ubuntu）**：选择对应架构的 DEB，在下载目录执行 `sudo apt install ./gmcut-版本号-linux-架构.deb`。安装后可在「设置 → 关于」更新。",
+            "- 🐧 **Linux（Ubuntu 24.04 / Debian 13 及以上）**：需要 glibc 2.39 及以上，Ubuntu 22.04、Debian 12 暂不支持。选择对应架构的 DEB，在下载目录执行 `sudo apt install ./gmcut-版本号-linux-架构.deb`。安装后可在「设置 → 关于」更新。",
             "",
             "当前版本尚未进行代码签名：Windows 可能提示“未知发布者”，可点击“更多信息 → 仍要运行”；Mac 首次打开安装包时如被拦截，请在“系统设置 → 隐私与安全性”中选择“仍要打开”。",
             "gmcut 基于开源项目 Toonflow（MIT）开发。",

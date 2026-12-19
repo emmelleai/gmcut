@@ -1,8 +1,8 @@
 <template>
-  <main class="hello" :class="{ configuring: !multiTenantEnabled && view !== 'welcome' }">
+  <main class="hello" :class="{ configuring: !publicWeb && view !== 'welcome' }">
     <div class="pageLanguage"><languageSelect popover /></div>
     <section class="welcomePanel" aria-labelledby="welcomeTitle">
-      <div v-if="!multiTenantEnabled && view !== 'welcome'" class="providerContent">
+      <div v-if="!publicWeb && view !== 'welcome'" class="providerContent">
         <header class="providerHeader">
           <el-button text :icon="IconArrowLeft" :disabled="saving" @click="view = 'welcome'">返回</el-button>
           <h1 id="welcomeTitle">配置第三方模型</h1>
@@ -25,7 +25,7 @@
         <gatemuxAccountPanel v-else-if="channelCapabilities.gatemuxAuth && !gatemuxStatus.authorized" class="accountContent" />
         <el-button v-else-if="loggedIn || gatemuxStatus.authorized" class="startButton" type="primary" :loading="saving" @click="completeSetup">开始使用</el-button>
         <div class="secondaryActions">
-          <template v-if="!multiTenantEnabled && (channelCapabilities.customProviders || developerStore.developerConfirmed)">
+          <template v-if="!publicWeb && (channelCapabilities.customProviders || developerStore.developerConfirmed)">
             <el-button class="secondaryButton" round :disabled="saving" @click="view = 'custom'">
               <icon-key class="buttonIcon" />
               配置第三方模型
@@ -57,7 +57,8 @@ import { defineAsyncComponent, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { IconArrowLeft, IconDevices } from "@tabler/icons-vue";
-import { customProviders, multiTenantEnabled, toonflowAccountToken } from "@/stores/settings";
+import { customProviders, toonflowAccountToken } from "@/stores/settings";
+import { publicWeb } from "@/stores/multiTenant";
 import { useHelloStore } from "@/stores/hello";
 import { useDeveloperStore } from "@/stores/developer";
 import { channelCapabilities } from "@/lib/channel";
@@ -103,16 +104,19 @@ async function completeSetup() {
 
 <style lang="scss" scoped>
 .hello {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  min-height: 100svh;
+  grid-template-rows: minmax(min-content, 1fr);
+  height: calc(100dvh - var(--titleBarHeight, 0px));
+  overflow-y: auto;
   padding: 8px;
   background: var(--el-bg-color);
   color: var(--el-text-color-primary);
   font-family: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 
   .pageLanguage {
-    position: fixed;
+    position: absolute;
     top: 16px;
     inset-inline-end: calc(50% + 8px);
     z-index: 2;
@@ -251,8 +255,7 @@ async function completeSetup() {
   }
 
   &.configuring {
-    height: 100dvh;
-    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
     overflow: hidden;
 
     .welcomePanel {

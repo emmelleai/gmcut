@@ -305,6 +305,14 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
 - `README.md` 已按 gmcut 重写，`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md` 已改为 gmcut 的仓库、Issue 与私密安全报告入口：合并上游冲突时保留我们的版本，再看上游改动里是否有需要吸收的开发流程变化（如 Bun 版本、命令）。`docs/readme/` 下的多语言 README 与 `docs/development.md` 仍为上游原文，README 不再链接前者。
 - 同步流程（v2.0.12 起沿用）：在 `sync/upstream-<版本>` 分支 merge `upstream/master`；`router.ts`、`components.d.ts`、`bun.lock` 与 `packages/i18n` 字典取上游版本，之后本地执行 `bun install`、`bun run routes` 重新生成；字典不要提交 `extract` 的整文件重排结果，只同步品牌相关键（脚本思路：源码已改为 gmcut 的文案，把对应键与 22 种语言译文中的 Toonflow 替换为 gmcut）。
 - 桌面端 merge 后必查：`git grep -E "local\.toonflow\.desktop|toonflow://|/opt/toonflow|toonflow-\$\{|toonflow\.(ini|pkg|deb)" -- apps/desktop packages/startup`，上游新增的更新、安装代码常写死上游标识，漏改会导致 gmcut 更新失败；上游新增的可见 Toonflow 文案按品牌补充规则处理，上游联系入口按 `community` 能力隐藏。
+- 2026-12-19 同步上游 v2.1.0（分支 `sync/upstream-2.1.0`，61 个冲突）。要点：
+  - 上游多租户已是正式功能（`TOONFLOW_MODE=multiTenant`，设置里的「多租户能力」页为部署向导）。gmcut 仍不提供：该页随 `community` 能力隐藏，`debug.yml` 的「构建独立站点及校验文件」改为 `if: false`，`release.yml` 不要求站点包。
+  - 上游新增 `stores/multiTenant.ts` 的 `brandName`（站点名，单机回退默认名）：回退值改为 `brand.name`，各处通知标题、助手欢迎语、Agent 提示等随之显示 gmcut，不再逐处改。
+  - 启动动画上游重做（新增 intro 段与浅色主题 `*Light` 标记，共 6 段）：保留上游分段与特效，用脚本把 title、logoPen、logoBody 的路径换成 gmcut 图形，按新旧缩放换算描边宽度与渐变坐标，`logo` 层的笔形填充用 gmcut 橙色。
+  - 更新弹窗上游改为 `releaseIntro` + `releaseCategories` 结构，`gmcutNotes.ts` 已按新结构导出。
+  - `appVersion.ts`（上游新增，构建版本统一入口）的开发回退值改为 `1.0.0`。
+  - 本机无 bun 时，`router.ts` 用与 `core.ts` 相同规则的 node 脚本重算（先对照上游与 gmcut 现有 `router.ts` 逐字节一致再使用）；`bun.lock` 取上游后补回 `apps/desktop`、`apps/server` 的 `@toonflow/assets` 依赖。
+  - 未处理、待定：Agent 默认系统提示词（`agent/runtime/prompt.ts` 的单机版）仍写“默认使用 Toonflow 模型”与 Toonflow 的费用核对路径，改为 GateMux 需先确认 GateMux 失败任务的退款规则；视频节点生成信息里的“Toonflow 任务”、通用设置协作名称说明、文件存储驱动提示词中的 Toonflow 文案。
 
 ## 用户线下事项与风险
 

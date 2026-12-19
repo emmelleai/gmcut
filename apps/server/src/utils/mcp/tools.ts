@@ -17,7 +17,8 @@ import { listTools } from "@/utils/plugins/tools";
 import { runPluginDevelopment } from "@/utils/plugins/development";
 import { installMarketPlugin, installMarketPluginSchema, resolveMarketPlugin, searchPluginMarket, searchPluginMarketSchema } from "@/lib/pluginMarket";
 import { getChannelInfo } from "@/utils/channel";
-import { isLocalHostRequest, isLocalWorkspaceRequest } from "@/utils/workspace";
+import { cloudStorageRoot } from "@/utils/storage";
+import { isLocalHostRequest } from "@/utils/workspace";
 import { isWithin, lockWorkspaceFiles, protectWorkspaceRoot, renameWorkspaceFile, removeWorkspaceFile, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
 import { getRuntimePlatform } from "@/lib/platform";
 import { thinkingLevels } from "@/lib/modelReasoning";
@@ -39,6 +40,8 @@ for (const key of ["settings.mcp.enabled", "settings.mcp.token"] as const) conf.
 });
 
 async function resolveDirectory(directory?: string) {
+  // ACT: MCP 工具自己解析工作目录，还没有接到云端文件存储上；接上之前明确拒绝，不去读写本机文件夹。
+  if (cloudStorageRoot()) throw new Error("云端文件存储暂不支持此功能");
   if (!directory || !isAbsolute(directory)) throw new Error("请在 target.directory 指定绝对工作目录，或先打开项目");
   const path = await realpath(directory);
   if (!(await stat(path)).isDirectory()) throw new Error("工作目录不是文件夹");
@@ -61,7 +64,7 @@ async function resolveTarget(target: z.infer<typeof targetSchema> = {}, requireD
 async function getInstallTarget(target: z.infer<typeof targetSchema>, signal: AbortSignal) {
   const { connection } = await resolveTarget(target, false);
   if (!connection) throw new Error("请先打开 gmcut 桌面或网页");
-  if (!isLocalWorkspaceRequest(connection.response.req)) throw new Error(t`请在桌面端或服务器本机确认安装插件`);
+  if (!connection.local) throw new Error(t`请在桌面端或服务器本机确认安装插件`);
   const directory = target.directory ? connection.state.directory ?? undefined : undefined;
   const installSignal = AbortSignal.any([signal, connection.signal]);
   installSignal.throwIfAborted();

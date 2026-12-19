@@ -1,3 +1,4 @@
+import type { Request } from "express";
 import { Toonflow } from "./toonflow";
 import { GateMux, gatemuxCapabilities } from "./gatemux";
 import type { Channel, ChannelCapabilities } from "./types";
@@ -23,4 +24,13 @@ export function getChannel(): Channel {
 export function getChannelInfo() {
   const { id, capabilities } = getEntry();
   return { id, capabilities };
+}
+
+// 社区来源由已启用的提供方决定。只有它明确选择云端，公开读取才能继续走部署渠道。
+type LocalChannel = Channel & import("@toonflow/multi-tenant-scaffold/host/utils/channel/types").Channel;
+type LocalChannelProvider = (req: Request) => Promise<LocalChannel | undefined>;
+export async function localChannel(req: Request) {
+  if (!req.baseUrl.toLowerCase().startsWith("/api/channel/community/")) return undefined;
+  const { requireCapability } = await import("@/utils/multiTenant/registry");
+  return requireCapability<{ localChannelFor: LocalChannelProvider }>("community.channel").localChannelFor(req);
 }

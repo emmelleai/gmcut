@@ -1,3 +1,4 @@
+import { appVersion } from "./appVersion";
 import type { ElectrobunConfig } from "./.hutch/devkit/api/config/ElectrobunConfig.ts";
 import runtimeInfo from "./apps/desktop/runtimeInfo.json" with { type: "json" };
 
@@ -12,7 +13,7 @@ export default {
     // gmcut 发行版的独立身份：与上游 Toonflow 可安装在同一台机器上，版本号从 1.0.0 独立编号。
     name: "gmcut",
     identifier: "cn.gatemux.gmcut",
-    version: process.env.appVersion ?? "1.0.0",
+    version: appVersion,
     urlSchemes: ["gmcut"],
   },
   build: {
@@ -44,6 +45,7 @@ export default {
         "build/desktop/linux/linuxLauncher.js": "linuxLauncher.js",
       } : {}),
       "build/web": "views/mainview",
+      ...(process.env.TOONFLOW_STAGED_MODULES ? { [process.env.TOONFLOW_STAGED_MODULES]: "views/multiTenant" } : {}),
       "build/mcp": "mcp",
       "build/tools": "tools",
       // ACT: 团队暂不打包，恢复时取消注释。
