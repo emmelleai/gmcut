@@ -95,6 +95,45 @@ function attemptOf<Upstream>(execution: PlatformExecution<Upstream>): PlatformAt
   return { route: execution.route, revision: execution.revision, ...first };
 }
 
+// GateMux 网关错误码对应的提示，与 mediaProvider.ts 的媒体提示一致。
+const errorHints: Record<string, string> = {
+  insufficient_balance: "GateMux 余额不足，请充值后重试（企业账号请联系企业管理员）",
+  budget_exceeded: "已达到消费上限，可在 GateMux 控制台调整本应用的每月消费上限",
+  app_rate_limited: "请求太频繁，请稍后再试",
+  gateway_busy: "GateMux 服务繁忙，请稍后再试",
+  upstream_unavailable: "模型服务暂时不可用，请稍后再试",
+  member_disabled: "你的企业账号已被停用，请联系企业管理员",
+  workspace_unavailable: "所在企业的 GateMux 工作区暂不可用，请联系企业管理员",
+  realname_required: "请先在 GateMux 完成实名认证",
+  model_not_allowed: "该模型当前不可用，请换一个模型",
+  moderation_blocked: "内容未通过 GateMux 审核，请修改后重试",
+  credential_invalid: "GateMux 授权已失效，请退出登录后重新用 GateMux 账号登录",
+};
+const budgetHints: Record<string, string> = {
+  app_monthly: "本应用本月的消费已达上限，可在 GateMux 控制台调高 gmcut 的每月上限",
+  member_daily: "你今天在企业中的消费已达上限，请联系企业管理员",
+  member_monthly: "你本月在企业中的消费已达上限，请联系企业管理员",
+  daily: "账户今天的预算已用完，可在 GateMux 控制台调整",
+  monthly: "账户本月的预算已用完，可在 GateMux 控制台调整",
+  app_per_request: "单次请求费用超过上限，请换用更便宜的模型或缩短输出",
+};
+const statusHints: Record<number, string> = {
+  401: errorHints.credential_invalid!, 402: errorHints.insufficient_balance!, 429: errorHints.app_rate_limited!, 503: errorHints.upstream_unavailable!,
+};
+
+/**
+ * 文本模型的上游错误由模型 SDK 拼成“状态码 + 错误正文”的文字，这里按其中的 GateMux 错误码或状态码换成中文提示。
+ * 换出的错误带 code GATEMUX_ERROR，宿主据此原样显示给成员，其余错误仍显示通用提示。
+ */
+function friendlyError(cause: unknown) {
+  const text = cause instanceof Error ? cause.message : String(cause);
+  const code = Object.keys(errorHints).find(key => text.includes(key));
+  const budgetWindow = code === "budget_exceeded" ? Object.keys(budgetHints).find(key => new RegExp(`"window"\\s*:\\s*"${key}"`).test(text)) : undefined;
+  const status = Number(/^\s*(\d{3})\b/.exec(text)?.[1]);
+  const message = (budgetWindow && budgetHints[budgetWindow]) ?? (code && errorHints[code]) ?? statusHints[status];
+  return message ? Object.assign(new Error(message), { code: "GATEMUX_ERROR", status: status === 401 ? 401 : 502, cause }) : cause;
+}
+
 function noCharge(): never {
   fail("GateMux 模型由 GateMux 结算，站点没有计费记录", 409);
 }
@@ -138,8 +177,10 @@ export const platformModelService = {
   getCharge: async () => noCharge(),
   async run({ execution, execute }) {
     const attempt = attemptOf(execution);
-    const { value } = await execute(undefined, attempt);
-    return { value, billing: undefined, attempt };
+    try {
+      const { value } = await execute(undefined, attempt);
+      return { value, billing: undefined, attempt };
+    } catch (cause) { throw friendlyError(cause); }
   },
   orderAttempts: async execution => [attemptOf(execution)],
   beginAttempt: async () => true,

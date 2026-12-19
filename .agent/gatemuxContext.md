@@ -332,7 +332,7 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
   - 目录：文本模型来自 GateMux `/v1/models`（全站共用 10 分钟缓存，用成员自己的授权读取），媒体模型来自与单机版同一份 `mediaProvider.ts`；对外供应商 ID 为 `gatemux`。超级管理员没有 GateMux 授权，文本目录为空。
   - 调用：`resolve` 时取当前成员的 access token 注入上游配置；媒体任务在 `capture` 时把成员编号与模型封进 `modelRouteCipher`（用途 `gatemuxRoute`），后台继续或重启恢复时按它取该成员的授权。`capture` 返回 `platformFunded: true`，站点不预占、不结算，`quote` 为空。
   - 续期：`webAuth.ts` 的 `memberAccessToken` 在剩余有效期不足 20 分钟时用 refresh token 续期并写回；续期返回 400/401 时清掉保存的令牌并提示重新登录。续期只在本进程内按成员串行，多实例部署前需改为数据库锁。
-  - 错误提示：媒体生成的 GateMux 错误在 `mediaProvider.ts` 按错误码与 `budget_exceeded` 的 `window` 转成中文提示（单机版同样受益）。文本生成和对话的错误目前仍被宿主统一换成“模型请求失败，请稍后重试”（`routes/ai/generate.ts`、`agent/runtime/requests.ts` 对平台路由不透传原因），待后续放行 GateMux 的友好提示。
+  - 错误提示：媒体生成的 GateMux 错误在 `mediaProvider.ts` 按错误码与 `budget_exceeded` 的 `window` 转成中文提示（单机版同样受益）。文本生成和对话：模型 SDK 把上游错误拼成“状态码 + 错误正文”的文字，`platform.ts` 的 `run` 按其中的 GateMux 错误码（含预算窗口）或状态码换成中文提示并带 code `GATEMUX_ERROR`；宿主 `routes/ai/generate.ts`、`agent/runtime/requests.ts` 对平台路由原本只显示通用提示，改为带这个 code 的原样显示。已开始输出后才出错的仍是通用提示。
 - 公网收口：插件只允许管理员安装；FFmpeg、本地模型、CLI 供应商、网页抓取等在服务器上执行的能力关闭或隔离；设置上传大小与存储配额。开发前逐项核对上游多租户已屏蔽的工具清单。
 - 企业团队（可选，未定）：可按 GateMux `account_id` 与 `org:profile` 自动建 gmcut 团队，对接上游团队与项目共享。需要用户确认后再做。
 

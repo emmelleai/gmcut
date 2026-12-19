@@ -143,7 +143,9 @@ export default Router().post("/", validateFields(inputSchema.shape), async (req,
   } catch (cause) {
     if (!res.headersSent) throw cause;
     const receipt = (cause as PlatformRunFailure | null)?.billing ?? billing;
-    send({ type: "error", message: configured.route ? translateMessage("模型请求失败，请稍后重试") : cause instanceof Error ? u.ai.withOfficialBalanceHint(input.providerId, errorFromCause(cause).message) : translateMessage("模型请求失败"),
+    // gmcut：GateMux 模型服务换好的中文提示（code GATEMUX_ERROR）原样显示。
+    const gatemuxMessage = (cause as { code?: unknown } | null)?.code === "GATEMUX_ERROR" && cause instanceof Error ? cause.message : undefined;
+    send({ type: "error", message: configured.route ? gatemuxMessage ?? translateMessage("模型请求失败，请稍后重试") : cause instanceof Error ? u.ai.withOfficialBalanceHint(input.providerId, errorFromCause(cause).message) : translateMessage("模型请求失败"),
       ...(receipt ? { billing: receipt } : {}) });
   } finally {
     clearInterval(heartbeat);

@@ -432,10 +432,10 @@ export function configureAgentRequests(session: AgentSession, limits?: { maxRequ
         const message: AssistantMessage = {
           role: "assistant", content: partial?.content ?? [], api: model.api, provider: model.provider, model: model.id,
           stopReason: options?.signal?.aborted ? "aborted" : "error",
-          // 平台路由只原样给出账务模块预占时的余额不足提示（错误码 BILLING_INSUFFICIENT_BALANCE），
+          // 平台路由只原样给出账务模块预占时的余额不足提示（错误码 BILLING_INSUFFICIENT_BALANCE）和 gmcut 的 GateMux 提示（GATEMUX_ERROR），
           // 其余错误（包括上游返回的 402，例如供应商文件上传失败）不向成员透露上游细节。
           errorMessage: configured?.route
-            ? (reason instanceof Error && (reason as { code?: unknown }).code === "BILLING_INSUFFICIENT_BALANCE" ? reason.message : "模型请求失败，请稍后重试")
+            ? (reason instanceof Error && ["BILLING_INSUFFICIENT_BALANCE", "GATEMUX_ERROR"].includes(String((reason as { code?: unknown }).code)) ? reason.message : "模型请求失败，请稍后重试")
             : withOfficialBalanceHint(model.provider, reason instanceof Error ? reason.message : String(reason)),
           usage: partial?.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
           timestamp: Date.now(),
