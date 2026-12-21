@@ -23,6 +23,13 @@ git diff --stat $(git merge-base upstream/master gmcut) gmcut
    - 团队：`packages/multiTenant/projects/groupTables.ts` 的 `0006MemberSharing`、`0007EnterpriseTeams`。
 
    上游如果给这两个模块新增迁移，在 gmcut 里把上游的新迁移改名，让它排在 gmcut 的迁移之后（例如上游的 `0006Xxx` 改成 `0008Xxx`），并确认表结构没有冲突；`dataVersion` 同样取两边较大值再加一。gmcut 的数据库从没执行过上游这条迁移，改名不影响已有数据。
+5. 合并提交之前不要执行 `git checkout`、`git switch`、`git stash` 等会改动工作区状态的命令，切到当前分支也不行：它们会清掉合并状态（`MERGE_HEAD`），之后的提交只剩一个父提交，上游提交不算已合入，下次同步会再次冲突。在 Mac 上测试时直接在已切好的分支上 `bun install`、`bun run routes`、构建和启动。提交前用 `git rev-parse -q --verify MERGE_HEAD` 确认合并状态还在；提交后用 `git merge-base --is-ancestor upstream/master HEAD && echo 已合入` 核对。万一已经提交成了单父提交、还没推送，用同一棵树重建合并提交：
+
+```bash
+git commit-tree "$(git rev-parse HEAD^{tree})" -p HEAD^ -p upstream/master -m "<原提交说明>"
+```
+
+再把分支指向新提交（`git reset --keep <新提交>`）。已推送的不要改写。
 
 ## 一、gmcut 新增的文件
 

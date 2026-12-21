@@ -406,6 +406,7 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
   - `appVersion.ts`（上游新增，构建版本统一入口）的开发回退值改为 `1.0.0`。
   - 本机无 bun 时，`router.ts` 用与 `core.ts` 相同规则的 node 脚本重算（先对照上游与 gmcut 现有 `router.ts` 逐字节一致再使用）；`bun.lock` 取上游后补回 `apps/desktop`、`apps/server` 的 `@toonflow/assets` 依赖。
   - 未处理、待定：Agent 默认系统提示词（`agent/runtime/prompt.ts` 的单机版）仍写“默认使用 Toonflow 模型”与 Toonflow 的费用核对路径，改为 GateMux 需先确认 GateMux 失败任务的退款规则；视频节点生成信息里的“Toonflow 任务”、通用设置协作名称说明、文件存储驱动提示词中的 Toonflow 文案。
+- 2026-12-20 同步上游重新发布的 v2.1.0（`51faf988`，分支 `sync/upstream-2.1.0-update`，合并提交 `a50ab387`，3 个冲突）：README 保留 gmcut 版；插件页合并渠道隐藏与管理员“本地模型”标签；站点后台在线更新在 gatemux 渠道下关闭（`systemUpdate.ts`）。测试时在合并中途执行了 `git checkout` 当前分支，合并状态被清掉，首次提交成了单父提交，推送前已用同一棵树重建；注意事项见 [gmcutUpstreamDiff.md](gmcutUpstreamDiff.md)“合并时的通用原则”第 5 条。
 
 ## 用户线下事项与风险
 
