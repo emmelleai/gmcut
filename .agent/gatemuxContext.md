@@ -339,6 +339,7 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
   - `app.suspended`、`app.archived`、`app.restored`：只记日志，不在本地拦截模型调用（2026-12-20 用户决定）。GateMux 会直接拒绝已暂停应用的请求；本地记状态在多实例下会因只有一个实例收到恢复事件而一直误拦。暂停时成员看到的是 GateMux 返回的错误提示。
   - `grant.budget_exhausted`、`test` 只确认收到。文本模型调用返回 401 时也清掉该成员的令牌。
   - 上线前在 GateMux 开发者后台“接入 → 安全事件回调”登记 `https://<站点>/api/gatemux/web/events`（必须 https、公网可达），用“发送测试事件”确认返回 204。
+- 部署手册：[docs/gmcut/saasDeploy.md](../docs/gmcut/saasDeploy.md)（GateMux 后台准备、环境变量、systemd、Nginx、上线核对、扩成多实例）；部署相关的代码或环境变量变化时同步更新。
 - 公网收口（2026-12-20 核对，用户决定不做改动）：上游多租户已覆盖，gmcut 不另加限制。
   - 上游已有：多租户接口默认拒绝，没有登记的接口谁都不能调用；插件安装、FFmpeg 管理、本地模型、MCP、自定义供应商、文件存储、数据库接口成员都调用不了。成员对话不提供插件开发、浏览器、网页抓取、全局素材、FFmpeg 工具，不接 MCP（`agent/tools/index.ts` 的 `multiTenantBlockedTools`）。网址导入图片拒绝本机和内网地址，重定向逐跳检查（`utils/workspace/download.ts`）。空间配额由“空间管理”模块提供。单次上传最大 100 MB，全站生成任务最多 1000 个。
   - 保留不改：成员对话仍可用沙盒工具（服务器子进程执行 Bash、JavaScript、Python，禁网、最长 60 秒、无内存与并发限制）和白模建模 trumanMap（首次使用下载建模引擎，用 Node 执行模型生成的建模代码）。需要时由管理员在后台“插件管理”停用。

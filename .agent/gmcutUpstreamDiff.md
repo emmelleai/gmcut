@@ -46,6 +46,7 @@ git diff --stat $(git merge-base upstream/master gmcut) gmcut
 | `packages/multiTenantScaffold/host/utils/gatemux/platform.d.ts` | 宿主暴露给模块的 GateMux 模型服务类型 | `host/utils/ai/platformModels.d.ts` |
 | `site/index.html`、`site/privacy.html`、`.github/workflows/site.yml` | gmcut 官网，发布到阿里云 OSS | — |
 | `docs/gmcut/logo.svg`、`logo1024.png` | gmcut Logo 源文件 | — |
+| `docs/gmcut/saasDeploy.md` | SaaS 版部署手册 | 上游多租户的环境变量、驱动配置项、集群配置 |
 | `.agent/gatemuxContext.md`、本文档 | 决策与交接说明 | — |
 
 ## 二、修改的上游文件
