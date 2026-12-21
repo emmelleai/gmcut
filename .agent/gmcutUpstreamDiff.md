@@ -138,7 +138,7 @@ gmcut 默认使用 GateMux 渠道（`TOONFLOW_CHANNEL` 未设置时为 `gatemux`
 | `packages/multiTenant/models/multiTenantConfig.ts`、`billing/multiTenantConfig.ts` | `bundle: false`：上游官方模型服务与账务模块不随站点安装（模型由 gatemux 模块提供） | 保留 `false` |
 | `packages/multiTenant/projects/groupTables.ts` | 迁移 `0006MemberSharing`（共享标识移到成员记录）、`0007EnterpriseTeams`（企业团队两张表）；`updateSharing`、`canUseSharedProject` 改为按成员；新增 `syncEnterprise`、`enterpriseHint`；企业团队拒绝邀请码加入、退出、移除、转让、解散 | 冲突热点。上游新增迁移时按“通用原则”第 4 条改名 |
 | `packages/multiTenant/projects/groups.ts`、`tables.ts`、`index.ts`、`server/team.ts`、`teamAdmin/contract.ts` | 团队页列出所有成员共享的项目；`sharedProjects` 签名改为传成员共享标识列表；导出 `syncEnterprise`；`TeamDashboard` 增加 `enterprise`、`enterpriseHint`，`TeamProject` 增加共享人 | 保留 |
-| `packages/multiTenant/projects/member/teamGroups.vue`、`teamProjects.vue` | 去掉统一付费、累计限额、消费统计；企业团队隐藏手动管理入口；每个成员都能共享自己的项目 | 冲突热点，上游改团队页时逐段对照 |
+| `packages/multiTenant/projects/member/teamGroups.vue`、`teamProjects.vue`、`teamAdmin/teams.vue` | 去掉统一付费、累计限额、消费统计；企业团队隐藏手动管理入口；每个成员都能共享自己的项目 | 冲突热点，上游改团队页时逐段对照 |
 | `packages/multiTenant/projects/multiTenantConfig.ts` | 团队模块 `dataVersion` 从 6 升到 8 | 上游也升版本时取两者较大值再加一，并确认迁移都在 |
 
 ### 5. CI 与发布
@@ -190,4 +190,3 @@ git diff --name-only ORIG_HEAD HEAD | xargs git grep -n "Toonflow" --
 - Agent 默认系统提示词（`apps/server/src/agent/runtime/prompt.ts` 单机版）仍写“默认使用 Toonflow 模型”与 Toonflow 的费用核对路径。
 - 视频节点生成信息里的“Toonflow 任务”、通用设置协作名称说明、文件存储驱动提示词中的 Toonflow 文案。
 - `docs/readme/` 多语言 README、`docs/development.md`。
-- 后台“团队管理”页仍显示消费与限额列（SaaS 下不生效）。

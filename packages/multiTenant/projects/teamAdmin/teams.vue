@@ -1,6 +1,6 @@
 <template>
   <article class="adminPage teamsPage">
-    <p class="pageDescription">{{ translate("模型费用从队长余额扣除。点击成员人数，查看每位成员的累计消费和限额。") }}</p>
+    <p class="pageDescription">{{ translate("点击成员人数，查看团队成员。") }}</p>
     <section class="settingCard">
       <form class="toolbar" @submit.prevent="search">
         <el-input v-model="keyword" :prefixIcon="IconSearch" :placeholder="translate('搜索团队名称或队长')"
@@ -44,23 +44,13 @@
       <el-pagination v-if="total" class="tableFooter" size="small" :currentPage="page" :pageSize="pageSize" :total="total"
         :disabled="loading" :pagerCount="5" layout="total, prev, pager, next" @currentChange="load" />
     </section>
-    <el-dialog v-model="visible" :title="t`${selected?.name ?? ''} · 成员用量`" width="min(620px, 92vw)" destroyOnClose @close="close">
-      <p class="memberNote">{{ translate("单位为 Credits。进行中任务的预占也计入限额。") }}</p>
+    <el-dialog v-model="visible" :title="t`${selected?.name ?? ''} · 团队成员`" width="min(620px, 92vw)" destroyOnClose @close="close">
       <el-alert v-if="memberError" :title="memberError" type="error" :closable="false" showIcon>
         <el-button link type="primary" @click="visible = false; load(page)">{{ translate("返回并刷新团队列表") }}</el-button>
       </el-alert>
       <el-table v-else v-loading="loadingMembers" :data="members" rowKey="userId" :emptyText="translate('暂无成员')"
         maxHeight="45vh">
         <el-table-column :label="translate('成员账号')" prop="userName" minWidth="124" />
-        <el-table-column :label="translate('累计消费')" align="right" minWidth="110">
-          <template #default="{ row }">{{ formatCredits(row.spentMicros) }}</template>
-        </el-table-column>
-        <el-table-column :label="translate('预占')" align="right" minWidth="96">
-          <template #default="{ row }">{{ formatCredits(row.reservedMicros) }}</template>
-        </el-table-column>
-        <el-table-column :label="translate('累计限额')" align="right" minWidth="110">
-          <template #default="{ row }">{{ row.limitMicros === null ? translate("不限额") : formatCredits(row.limitMicros) }}</template>
-        </el-table-column>
       </el-table>
       <el-pagination v-if="!memberError && memberTotal > pageSize" class="tableFooter" size="small" :currentPage="memberPage" :pageSize="pageSize"
         :total="memberTotal" :disabled="loadingMembers" :pagerCount="5" layout="total, prev, pager, next" @currentChange="loadMembers" />
@@ -74,7 +64,7 @@ import { IconChevronRight, IconRefresh, IconSearch } from "@tabler/icons-vue";
 import { locale, t, translate } from "@toonflow/i18n/vue";
 import { ElAlert, ElButton, ElDialog, ElInput, ElPagination, ElTable, ElTableColumn, vLoading } from "element-plus";
 import type { AdminRequest } from "@toonflow/multi-tenant-scaffold/admin/types";
-import { formatCredits, type TeamItem, type TeamMember, type TeamPage } from "./contract";
+import type { TeamItem, TeamMember, TeamPage } from "./contract";
 import "element-plus/es/components/alert/style/css";
 import "element-plus/es/components/button/style/css";
 import "element-plus/es/components/dialog/style/css";
@@ -193,5 +183,4 @@ onBeforeUnmount(() => {
     .teamName { overflow-wrap: anywhere; font-weight: 600; color: var(--el-text-color-primary); }
   }
 }
-.memberNote { margin: 0 0 12px; color: var(--el-text-color-secondary); font-size: 13px; }
 </style>
