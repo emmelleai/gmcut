@@ -2,7 +2,7 @@
 
 合并上游（`upstream/master`，即 HBAI-Ltd/Toonflow-app）前先读这份文档，逐项核对 gmcut 的改动有没有被上游版本覆盖。决策背景与同步流程见 [gatemuxContext.md](gatemuxContext.md) 的“与上游同步”；这里只列“改了哪里、合并时怎么处理”。
 
-- 对照基线：`upstream/master` 的 `be469d4e`（上游 v2.1.0 之后，2026-12-19 已全部合入 gmcut）。本地 `master` 分支落后于 `upstream/master`，对比时以 `upstream/master` 为准。
+- 对照基线：`upstream/master` 的 `51faf988`（上游重新发布的 v2.1.0：画布草稿恢复、团队媒体处理、站点后台更新，2026-12-20 合入 gmcut；上一次基线 `be469d4e`）。上游会挪动已有标签，同步标签用 `git fetch upstream --tags --force`。本地 `master` 分支落后于 `upstream/master`，对比时以 `upstream/master` 为准。
 - 截至 `5ccd2741`（2026-12-19）：gmcut 自有提交 27 个，相对基线改动 178 个文件（新增 52、修改 126）。
 - 重新列出差异：
 
@@ -99,6 +99,7 @@ gmcut 默认使用 GateMux 渠道（`TOONFLOW_CHANNEL` 未设置时为 `gatemux`
 | --- | --- | --- |
 | `apps/server/src/utils/channel/types.ts` | 新增 `ChannelCapabilities`（`account`、`pluginMarket`、`community`、`advertisements`、`customProviders`、`gatemuxAuth`） | 上游改 `Channel` 接口时，`channel/gatemux.ts` 要补实现 |
 | `apps/server/src/utils/channel/index.ts` | 注册 `gatemux` 渠道、默认渠道改为 `gatemux`，新增 `getChannelInfo()` | 保留 `getEntry` 与默认值 |
+| `apps/server/src/utils/multiTenant/systemUpdate.ts` | 站点后台“系统更新”在 gatemux 渠道下直接显示不可用：上游的站点包从 HBAI-Ltd/Toonflow-app 的发布页下载（`sitePackage.ts` 写死地址和 `local.toonflow.desktop` 标识），更新会把站点换成 Toonflow | 保留；gmcut 发布自己的站点包后再把 `sitePackage.ts` 改成 gmcut 的地址并去掉这一判断 |
 | `apps/server/src/agent/tools/index.ts` | 插件市场工具按 `pluginMarket` 能力下发 | 上游改工具装配时保留这一判断 |
 | `apps/server/src/utils/mcp/tools.ts` | `searchPluginMarket`、`installMarketPlugin` 按 `pluginMarket` 能力注册 | 同上 |
 | `apps/web/src/bootstrap/creation.ts` | 启动时读渠道能力（`loadChannelCapabilities`），授权状态后台刷新；成员账号页传 `passwordLogin` | 保留 |

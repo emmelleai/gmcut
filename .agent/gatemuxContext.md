@@ -344,6 +344,7 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
   - 上游已有：多租户接口默认拒绝，没有登记的接口谁都不能调用；插件安装、FFmpeg 管理、本地模型、MCP、自定义供应商、文件存储、数据库接口成员都调用不了。成员对话不提供插件开发、浏览器、网页抓取、全局素材、FFmpeg 工具，不接 MCP（`agent/tools/index.ts` 的 `multiTenantBlockedTools`）。网址导入图片拒绝本机和内网地址，重定向逐跳检查（`utils/workspace/download.ts`）。空间配额由“空间管理”模块提供。单次上传最大 100 MB，全站生成任务最多 1000 个。
   - 保留不改：成员对话仍可用沙盒工具（服务器子进程执行 Bash、JavaScript、Python，禁网、最长 60 秒、无内存与并发限制）和白模建模 trumanMap（首次使用下载建模引擎，用 Node 执行模型生成的建模代码）。需要时由管理员在后台“插件管理”停用。
   - 默认空间上限为 0（不限制），上线时由管理员在后台“空间管理”按需设置。
+  - 2026-12-20 合入上游 `51faf988` 后：成员可在服务器上做固定几种视频处理（截取、提取音频、音画分离、镜头切分，`routes/workspaces/processVideo.ts`、`processMedia.ts`，参数不能自定义 FFmpeg 命令），管理员插件页多了“本地模型”；按上面的决定照上游放开。站点后台“系统更新”在 gmcut 下关闭（见 [gmcutUpstreamDiff.md](gmcutUpstreamDiff.md)）。
   - 不按成员限制同时运行的对话和生成任务数：模型费用记在成员自己的 GateMux 账号上，风险只在服务器负载，上线后看负载再定。
 - 企业团队（2026-12-19 定方案，开发中）：应用已加 `org:profile` 授权。按 GateMux `account_id` 自动建 gmcut 团队（`org` 有值时，即授权记到企业、所有者开启成员信息共享、员工同意），费用和额度交给 GateMux 企业，团队页不再显示统一付费与累计限额；项目改为人人可共享。
   - 人人可共享（已改，未实测）：上游团队只有队长能共享自己的项目。gmcut 把共享标识从团队表移到成员记录（`projects/groupTables.ts` 迁移 `0006MemberSharing`，团队模块 `dataVersion` 升到 7，队长已共享的项目沿用原标识），任何成员都能共享、撤销自己的项目；离队、解散后作废，重新入队不会重新开放旧项目。团队页列出所有成员共享的项目并显示共享人。对手动建的团队同样生效。合并上游时注意 `groupTables.ts`、`groups.ts`、`tables.ts`、`member/teamProjects.vue` 的冲突。
