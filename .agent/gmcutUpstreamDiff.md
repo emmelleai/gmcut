@@ -131,7 +131,7 @@ gmcut 默认使用 GateMux 渠道（`TOONFLOW_CHANNEL` 未设置时为 `gatemux`
 | `apps/server/src/utils/multiTenant/serverSdk.ts` | `moduleImports` 映射 `utils/gatemux/platform` | 保留 |
 | `apps/server/src/routes/ai/generate.ts`、`agent/runtime/requests.ts` | 错误码 `GATEMUX_ERROR` 的中文提示原样显示 | 保留 |
 | `packages/multiTenantScaffold/accountTables.ts` | 迁移 `0003ExternalIdentity`：外部身份表 `multiTenantExternalIdentity` | 上游新增迁移时按“通用原则”第 4 条改名 |
-| `packages/multiTenantScaffold/accounts.ts` | `loginExternal`、`findExternalUser`、`readExternalCredential`、`writeExternalCredential` | 保留 |
+| `packages/multiTenantScaffold/accounts.ts` | `loginExternal`、`findExternalUser`、`readExternalCredential`、`writeExternalCredential`、`updateExternalCredential`（加锁续期）；`accountTables.ts` 同名的存储方法 | 保留 |
 | `packages/multiTenantScaffold/member/index.vue` | 登录页支持外部登录按钮、只允许外部登录、登录失败提示 | 保留 |
 | `packages/multiTenantScaffold/member/account.vue` | GateMux 登录的成员不显示“修改密码” | 保留 |
 | `apps/web/src/bootstrap/multiTenant.ts`、`stores/multiTenant.ts` | 读取 `gatemuxLogin`、显示 GateMux 登录入口与失败原因 | 保留 |

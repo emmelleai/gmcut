@@ -222,6 +222,21 @@ function accountStore(db: Kysely<Tables>, mysql: boolean) {
       return changed(await db.updateTable("multiTenantExternalIdentity").set({ credential, updatedAt: at })
         .where("userId", "=", userId).where("provider", "=", provider).executeTakeFirst()) === 1;
     },
+    // MySQL 上在事务里锁住这一行再读写，多实例同时更新同一成员的凭据时排队执行。
+    // ACT: 锁要一直持有到 update 结束（其中可能有网络请求），调用方须给请求设超时并短于 MySQL 的锁等待时间（默认 50 秒）。
+    // SQLite 只用于单实例，不开事务，免得网络请求期间占住唯一的连接；同进程内的排队由调用方负责。
+    async updateExternalCredential(userId: string, provider: string, update: (credential: string | null) => Promise<string | null | undefined>) {
+      const run = async (executor: Kysely<Tables>) => {
+        const query = executor.selectFrom("multiTenantExternalIdentity").select("credential").where("userId", "=", userId).where("provider", "=", provider);
+        const row = await (mysql ? query.forUpdate() : query).executeTakeFirst();
+        if (!row) return false;
+        const next = await update(row.credential);
+        if (next !== undefined) await executor.updateTable("multiTenantExternalIdentity").set({ credential: next, updatedAt: Date.now() })
+          .where("userId", "=", userId).where("provider", "=", provider).execute();
+        return true;
+      };
+      return mysql ? db.transaction().execute(run) : run(db);
+    },
     async writeUserSettings(userId: string, settings: Record<string, unknown>, expectedRevision: number) {
       return changed(await db.updateTable("multiTenantUser").set({ settings: toJson(settings), settingsRevision: expectedRevision + 1 })
         .where("id", "=", userId).where("settingsRevision", "=", expectedRevision).executeTakeFirst()) === 1;

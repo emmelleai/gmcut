@@ -204,42 +204,63 @@ function reauthorize(): never {
   throw Object.assign(new Error("GateMux 授权已失效，请退出登录后重新用 GateMux 账号登录"), { status: 401 });
 }
 
-async function openCredential(userId: string) {
-  const sealed = await accessControl(() => accounts.readExternalCredential(userId, provider));
+async function openSealed(sealed: string | null) {
   const credential = sealed ? await secret.open(sealed, "gatemuxCredential").catch(() => undefined) as GatemuxWebCredential | undefined : undefined;
   return typeof credential?.accessToken === "string" && typeof credential.refreshToken === "string" ? credential : undefined;
 }
 
+async function openCredential(userId: string) {
+  return openSealed(await accessControl(() => accounts.readExternalCredential(userId, provider)));
+}
+
+const isFresh = (credential: GatemuxWebCredential) => credential.accessExpiresAt - Date.now() > refreshMargin;
+
 async function readAccessToken(userId: string) {
-  const credential = await openCredential(userId);
-  if (!credential) reauthorize();
-  if (credential.accessExpiresAt - Date.now() > refreshMargin) return credential.accessToken;
-  if (credential.refreshExpiresAt <= Date.now()) reauthorize();
-  const token = await gatemux("/v1/oauth/token", {
-    form: {
-      grant_type: "refresh_token", refresh_token: credential.refreshToken, client_id: clientId,
-      ...clientSecret ? { client_secret: clientSecret } : {},
-    },
-  });
-  const tokens = token.status === 200 ? tokenResponse.safeParse(token.data) : undefined;
-  if (!tokens?.success) {
-    console.warn(`[GateMux 授权] 续期失败（${token.status}${upstreamCode(token.data) ? `，${upstreamCode(token.data)}` : ""}）`);
-    // 授权被撤销、过期或成员在 GateMux 停用：清掉保存的令牌，请成员重新登录。
-    if (token.status === 400 || token.status === 401) {
-      await accessControl(() => accounts.writeExternalCredential(userId, provider, null));
-      reauthorize();
+  const saved = await openCredential(userId);
+  if (!saved) reauthorize();
+  if (isFresh(saved)) return saved.accessToken;
+  // 用对象接回调里的结果：TypeScript 不会因回调里的赋值放宽局部变量的收窄。
+  const result: { accessToken?: string; outcome?: "reauthorize" | "unavailable" } = {};
+  // 按成员锁住凭据再续期：别的实例刚续过期时，这里读到的已是新令牌，不会再拿被轮换掉的旧 refresh token 去续。
+  await accessControl(() => accounts.updateExternalCredential(userId, provider, async sealed => {
+    const credential = await openSealed(sealed);
+    if (!credential || credential.refreshExpiresAt <= Date.now()) {
+      result.outcome = "reauthorize";
+      return;
     }
-    throw Object.assign(new Error("GateMux 暂时无法续期授权，请稍后重试"), { status: 502 });
-  }
-  const next = toCredential(tokens.data, credential.accountId);
-  await accessControl(async () => accounts.writeExternalCredential(userId, provider, await secret.seal(next, "gatemuxCredential")));
-  return next.accessToken;
+    if (isFresh(credential)) {
+      result.accessToken = credential.accessToken;
+      return;
+    }
+    const token = await gatemux("/v1/oauth/token", {
+      form: {
+        grant_type: "refresh_token", refresh_token: credential.refreshToken, client_id: clientId,
+        ...clientSecret ? { client_secret: clientSecret } : {},
+      },
+    });
+    const tokens = token.status === 200 ? tokenResponse.safeParse(token.data) : undefined;
+    if (!tokens?.success) {
+      console.warn(`[GateMux 授权] 续期失败（${token.status}${upstreamCode(token.data) ? `，${upstreamCode(token.data)}` : ""}）`);
+      // 授权被撤销、过期或成员在 GateMux 停用：清掉保存的令牌，请成员重新登录。
+      if (token.status === 400 || token.status === 401) {
+        result.outcome = "reauthorize";
+        return null;
+      }
+      result.outcome = "unavailable";
+      return;
+    }
+    const next = toCredential(tokens.data, credential.accountId);
+    result.accessToken = next.accessToken;
+    return secret.seal(next, "gatemuxCredential");
+  }));
+  if (result.outcome === "unavailable") throw Object.assign(new Error("GateMux 暂时无法续期授权，请稍后重试"), { status: 502 });
+  if (result.outcome === "reauthorize" || !result.accessToken) reauthorize();
+  return result.accessToken;
 }
 
 /**
  * 成员调用 GateMux 模型用的 access token；剩余有效期不足 20 分钟时先用 refresh token 续期（GateMux 每次续期都轮换 refresh token）。
- * ACT: 同一成员的续期只在本进程内串行。多实例同时续期同一成员时，晚到的一方用的是刚被轮换的旧 refresh token，
- * 10 秒内 GateMux 视为重试、之后视为泄露并作废整个授权；多实例部署时改为按成员加数据库锁再续期。
+ * 同一进程内同一成员的续期合并成一次；跨实例由数据库行锁排队（MySQL），见 updateExternalCredential。
  */
 export function memberAccessToken(userId: string) {
   let pending = refreshing.get(userId);

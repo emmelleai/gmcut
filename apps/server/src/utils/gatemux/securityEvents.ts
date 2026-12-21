@@ -1,10 +1,7 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
 import type { KeyObject } from "node:crypto";
-import { resolve } from "node:path";
 import { z } from "zod";
 import type { Request, Response } from "express";
-import { readFile, writeAtomic } from "@toonflow/file";
-import { dataDirectory } from "@/utils/multiTenant/control";
 import { apiUrl, clientId } from "./auth";
 import { clearMemberCredential, findMember, isWebLoginEnabled, syncEnterpriseTeam } from "./webAuth";
 
@@ -14,7 +11,6 @@ import { clearMemberCredential, findMember, isWebLoginEnabled, syncEnterpriseTea
 const signatureTolerance = 300;
 const keysLifetime = 60 * 60_000;
 const keysRetryInterval = 5 * 60_000;
-const appStateFile = resolve(dataDirectory, "gatemuxApp.json");
 
 const eventSchema = z.object({
   id: z.string().min(1).max(128),
@@ -27,11 +23,8 @@ const revokedSchema = z.object({
   reason: z.string().max(64).optional(),
   token_fingerprints: z.array(z.string().max(64)).max(100).optional(),
 });
-const appStateSchema = z.object({ status: z.enum(["active", "suspended", "archived"]), changedAt: z.number() });
-type AppState = z.infer<typeof appStateSchema>;
 
 let signingKeys: { fetchedAt: number; keys: KeyObject[] } | undefined;
-let appState: AppState | undefined;
 
 function fail(message: string, status: number): never {
   throw Object.assign(new Error(message), { status });
@@ -66,33 +59,6 @@ async function isSigned(req: Request, body: Buffer) {
   return matches(await readKeys(true));
 }
 
-/**
- * 应用状态（暂停、下线）只在收到 app.* 事件时改变，按事件时间取最新的，重发和乱序不会改回旧状态。
- * ACT: 状态记在本实例数据目录的 gatemuxApp.json；多实例部署时各实例只认自己收到的事件，需要改存数据库。
- */
-async function readAppState() {
-  appState ??= await readFile(appStateFile, "utf8")
-    .then(text => appStateSchema.parse(JSON.parse(text)))
-    .catch((cause: NodeJS.ErrnoException) => {
-      if (cause.code !== "ENOENT") console.warn("[GateMux 安全事件] 应用状态文件无效，按正常处理");
-      return { status: "active" as const, changedAt: 0 };
-    });
-  return appState;
-}
-
-async function changeAppState(status: AppState["status"], changedAt: number) {
-  if (changedAt < (await readAppState()).changedAt) return;
-  appState = { status, changedAt };
-  await writeAtomic(appStateFile, JSON.stringify(appState));
-}
-
-/** gmcut 的 GateMux 应用被暂停或下线时，模型调用直接给出说明，不再去请求 GateMux。 */
-export async function assertAppAvailable() {
-  const { status } = await readAppState();
-  if (status === "suspended") fail("gmcut 的 GateMux 应用已被暂停，暂时无法使用模型，请稍后再试", 503);
-  if (status === "archived") fail("gmcut 的 GateMux 应用已下线，无法使用模型", 503);
-}
-
 /** 接收 GateMux 安全事件：验签后处理，成功返回 204；签名不对返回 401，GateMux 会按退避重试。 */
 export async function receiveSecurityEvent(req: Request, res: Response) {
   if (!isWebLoginEnabled()) fail("接口不存在", 404);
@@ -106,7 +72,7 @@ export async function receiveSecurityEvent(req: Request, res: Response) {
   catch { fail("事件格式无效", 400); }
   const event = eventSchema.safeParse(parsed);
   if (!event.success || event.data.id !== req.get("x-gatemux-event-id")) fail("事件格式无效", 400);
-  const { type, data, created_at: createdAt } = event.data;
+  const { type, data } = event.data;
 
   if (type === "grant.revoked") {
     const revoked = revokedSchema.safeParse(data);
@@ -117,8 +83,9 @@ export async function receiveSecurityEvent(req: Request, res: Response) {
     // GateMux 账号被停用或注销（含企业停用成员）时移出企业团队。
     if (userId && ["account_disabled", "account_closed"].includes(revoked.data.reason ?? "")) await syncEnterpriseTeam(userId, null);
     console.log(`[GateMux 安全事件] 授权已撤销（${revoked.data.reason ?? "未说明原因"}）`);
-  } else if (type === "app.suspended" || type === "app.archived" || type === "app.restored") {
-    await changeAppState(type === "app.restored" ? "active" : type === "app.suspended" ? "suspended" : "archived", createdAt);
+  } else if (type.startsWith("app.")) {
+    // ACT: 应用暂停、下线、恢复只记日志，不在本地拦截模型调用：GateMux 会直接拒绝已暂停应用的请求，
+    // 本地记状态在多实例下还会因只有一个实例收到恢复事件而一直误拦。
     console.warn(`[GateMux 安全事件] ${type}`);
   }
   // grant.budget_exhausted：成员下次调用时 GateMux 返回 budget_exceeded，由错误提示说明；test 与其他类型只确认收到。

@@ -331,15 +331,19 @@ gmcut 开源后，仓库内容和完整 Git 历史都会公开。以下规则在
   - 新模块 `packages/multiTenant/gatemux`（槽位 `gatemux`，包 `gmcut.gatemux`）提供 `models.catalog`，实现在宿主 `apps/server/src/utils/gatemux/platform.ts`，经模块 SDK 路径 `@toonflow/multi-tenant-scaffold/host/utils/gatemux/platform` 交给模块。官方 `models`、`billing` 的 `bundle` 改为 `false`（两者都提供或依赖模型能力，同时预装会因“服务能力重复”无法加载）。
   - 目录：文本模型来自 GateMux `/v1/models`（全站共用 10 分钟缓存，用成员自己的授权读取），媒体模型来自与单机版同一份 `mediaProvider.ts`；对外供应商 ID 为 `gatemux`。超级管理员没有 GateMux 授权，文本目录为空。
   - 调用：`resolve` 时取当前成员的 access token 注入上游配置；媒体任务在 `capture` 时把成员编号与模型封进 `modelRouteCipher`（用途 `gatemuxRoute`），后台继续或重启恢复时按它取该成员的授权。`capture` 返回 `platformFunded: true`，站点不预占、不结算，`quote` 为空。
-  - 续期：`webAuth.ts` 的 `memberAccessToken` 在剩余有效期不足 20 分钟时用 refresh token 续期并写回；续期返回 400/401 时清掉保存的令牌并提示重新登录。续期只在本进程内按成员串行，多实例部署前需改为数据库锁。
+  - 续期：`webAuth.ts` 的 `memberAccessToken` 在剩余有效期不足 20 分钟时用 refresh token 续期并写回；续期返回 400/401 时清掉保存的令牌并提示重新登录。同一进程内同一成员的续期合并成一次；跨实例用基座 `accounts.updateExternalCredential` 在 MySQL 上锁住该成员的外部身份行再续期（SQLite 只用于单实例，不开事务），后拿到锁的实例读到已续期的新令牌就直接用，不会拿被轮换掉的旧 refresh token 再续。续期请求超时 20 秒，短于 MySQL 默认锁等待 50 秒。
   - 错误提示：媒体生成的 GateMux 错误在 `mediaProvider.ts` 按错误码与 `budget_exceeded` 的 `window` 转成中文提示（单机版同样受益）。文本生成和对话：模型 SDK 把上游错误拼成“状态码 + 错误正文”的文字，`platform.ts` 的 `run` 按其中的 GateMux 错误码（含预算窗口）或状态码换成中文提示并带 code `GATEMUX_ERROR`；宿主 `routes/ai/generate.ts`、`agent/runtime/requests.ts` 对平台路由原本只显示通用提示，改为带这个 code 的原样显示。已开始输出后才出错的仍是通用提示。
 - 安全事件回调（2026-12-19，未实测）：接口 `POST /api/gatemux/web/events`（公开，`app.ts` 对它单独按原始请求体解析），实现在 `utils/gatemux/securityEvents.ts`。
   - 验签：请求头 `x-gatemux-event-id`、`x-gatemux-timestamp`（秒）、`x-gatemux-signature`（十六进制 ED25519）；签名内容为 `gatemux-security-event/v1`、事件编号、本应用 client_id、时间戳、请求体 SHA-256 十六进制五行以 `\n` 连接；时间差超过 300 秒拒绝。公钥取 `https://rest.gatemux.cn/.well-known/jwks.json`（缓存 1 小时，验不过时最多 5 分钟重读一次，逐个公钥尝试）。成功 204，签名不对 401，格式不对 400；GateMux 对非 2xx 按退避重试约 2 小时。
   - `grant.revoked`：按 `data.user_id` 找到成员，保存的令牌指纹（sha256 前 16 位十六进制）在 `data.token_fingerprints` 里时清掉令牌；成员已重新登录换了新授权的不受影响。处理可重复执行，不另做去重。没有让成员的站点登录失效：下次调用模型时提示重新用 GateMux 登录。
-  - `app.suspended`、`app.archived`、`app.restored`：按 `created_at` 取最新状态，记在数据目录的 `gatemuxApp.json`；暂停或下线时模型调用直接提示不可用。多实例部署需改存数据库。
+  - `app.suspended`、`app.archived`、`app.restored`：只记日志，不在本地拦截模型调用（2026-12-20 用户决定）。GateMux 会直接拒绝已暂停应用的请求；本地记状态在多实例下会因只有一个实例收到恢复事件而一直误拦。暂停时成员看到的是 GateMux 返回的错误提示。
   - `grant.budget_exhausted`、`test` 只确认收到。文本模型调用返回 401 时也清掉该成员的令牌。
   - 上线前在 GateMux 开发者后台“接入 → 安全事件回调”登记 `https://<站点>/api/gatemux/web/events`（必须 https、公网可达），用“发送测试事件”确认返回 204。
-- 公网收口：插件只允许管理员安装；FFmpeg、本地模型、CLI 供应商、网页抓取等在服务器上执行的能力关闭或隔离；设置上传大小与存储配额。开发前逐项核对上游多租户已屏蔽的工具清单。
+- 公网收口（2026-12-20 核对，用户决定不做改动）：上游多租户已覆盖，gmcut 不另加限制。
+  - 上游已有：多租户接口默认拒绝，没有登记的接口谁都不能调用；插件安装、FFmpeg 管理、本地模型、MCP、自定义供应商、文件存储、数据库接口成员都调用不了。成员对话不提供插件开发、浏览器、网页抓取、全局素材、FFmpeg 工具，不接 MCP（`agent/tools/index.ts` 的 `multiTenantBlockedTools`）。网址导入图片拒绝本机和内网地址，重定向逐跳检查（`utils/workspace/download.ts`）。空间配额由“空间管理”模块提供。单次上传最大 100 MB，全站生成任务最多 1000 个。
+  - 保留不改：成员对话仍可用沙盒工具（服务器子进程执行 Bash、JavaScript、Python，禁网、最长 60 秒、无内存与并发限制）和白模建模 trumanMap（首次使用下载建模引擎，用 Node 执行模型生成的建模代码）。需要时由管理员在后台“插件管理”停用。
+  - 默认空间上限为 0（不限制），上线时由管理员在后台“空间管理”按需设置。
+  - 不按成员限制同时运行的对话和生成任务数：模型费用记在成员自己的 GateMux 账号上，风险只在服务器负载，上线后看负载再定。
 - 企业团队（2026-12-19 定方案，开发中）：应用已加 `org:profile` 授权。按 GateMux `account_id` 自动建 gmcut 团队（`org` 有值时，即授权记到企业、所有者开启成员信息共享、员工同意），费用和额度交给 GateMux 企业，团队页不再显示统一付费与累计限额；项目改为人人可共享。
   - 人人可共享（已改，未实测）：上游团队只有队长能共享自己的项目。gmcut 把共享标识从团队表移到成员记录（`projects/groupTables.ts` 迁移 `0006MemberSharing`，团队模块 `dataVersion` 升到 7，队长已共享的项目沿用原标识），任何成员都能共享、撤销自己的项目；离队、解散后作废，重新入队不会重新开放旧项目。团队页列出所有成员共享的项目并显示共享人。对手动建的团队同样生效。合并上游时注意 `groupTables.ts`、`groups.ts`、`tables.ts`、`member/teamProjects.vue` 的冲突。
   - 企业自动成团（已改，未实测）：网页登录多申请 `org:profile`（桌面端不变），回调里 `account/me` 的 `org` 有值时按企业 `account_id` 调团队模块 `syncEnterprise`（宿主 `webAuth.ts` 的 `syncEnterpriseTeam`，失败只记日志）。企业与团队的对应关系、成员最近所属企业存在团队模块迁移 `0007EnterpriseTeams` 新增的两张表里（团队模块 `dataVersion` 升到 8）。

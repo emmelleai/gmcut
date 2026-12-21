@@ -11,7 +11,6 @@ import { apiUrl } from "./auth";
 import { mediaProviderSource as source } from "./media";
 import { parseModels, providerId } from "./models";
 import type { GatemuxModelCache } from "./models";
-import { assertAppAvailable } from "./securityEvents";
 import { clearMemberCredential, memberAccessToken } from "./webAuth";
 
 // SaaS 版的模型服务：成员用自己的 GateMux 授权调用 GateMux 模型，费用由 GateMux 记到成员本人或其企业，站点不预占、不结算。
@@ -78,7 +77,6 @@ async function openSnapshot(snapshot: string, type: ModelKind, modelId: string) 
 
 async function resolve<K extends ModelKind>(type: K, requestedProvider: string, modelId: string, snapshot?: string): Promise<PlatformExecution<PlatformUpstreams[K]>> {
   if (requestedProvider !== providerId) fail("所选模型不存在，请重新选择", 400);
-  await assertAppAvailable();
   const userId = snapshot ? await openSnapshot(snapshot, type, modelId) : memberId();
   if (type === "text") {
     const model = (await listTextModels(userId)).find(item => item.id === modelId) ?? fail("所选模型不存在，请重新选择", 400);

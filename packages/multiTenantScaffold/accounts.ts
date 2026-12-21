@@ -290,6 +290,17 @@ function createAccounts(dataDirectory: string) {
       const db = await getDatabase();
       return !!db && db.writeExternalCredential(userIdSchema.parse(userId), externalProviderSchema.parse(provider), externalCredentialSchema.parse(credential), Date.now());
     },
+    /**
+     * 加锁更新成员在某个外部身份下的加密凭据（例如续期令牌）：update 收到当前值，返回新值写入，返回 undefined 不改。
+     * 多实例同时更新同一成员时按顺序执行，后执行的一方读到的是前一方写入的值。成员没有这个外部身份时返回 false。
+     */
+    async updateExternalCredential(userId: string, provider: string, update: (credential: string | null) => Promise<string | null | undefined>) {
+      const db = await getDatabase();
+      return !!db && db.updateExternalCredential(userIdSchema.parse(userId), externalProviderSchema.parse(provider), async current => {
+        const next = await update(current);
+        return next === undefined ? undefined : externalCredentialSchema.parse(next);
+      });
+    },
     async authenticateWeb(token: string, role: AccountIdentity["role"]): Promise<AccountIdentity | null> {
       if (!/^[a-f0-9]{64}$/.test(token)) return null;
       const db = await getDatabase();
