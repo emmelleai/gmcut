@@ -1,4 +1,4 @@
-# gmcut 工作交接（2026-12-20）
+# gmcut 工作交接（2026-12-21 更新）
 
 写给接手 gmcut 开发的 agent。先读本文，再按 [AGENTS.md](../AGENTS.md) 读 [gatemuxContext.md](gatemuxContext.md)（决策与交接说明，最权威）和 [gmcutUpstreamDiff.md](gmcutUpstreamDiff.md)（与上游的差异）。本文只汇总“现在做到哪、用户怎么协作、哪些坑踩过”，细节以那两份文档和代码为准。
 
@@ -7,7 +7,7 @@
 - gmcut 是 HBAI-Ltd/Toonflow-app 的 fork，作为 GateMux（gatemux.cn）的第三方应用发布，所有模型走 GateMux，定位是 GateMux 生态的标杆应用（不以自身营收为主）。开源 MIT。
 - 仓库：`origin` = `emmelleai/gmcut`，工作分支 `gmcut`（默认分支）。`upstream` = `https://github.com/HBAI-Ltd/Toonflow-app.git`，禁止推送。本地 `master` 已过时，与上游比较一律用 `upstream/master`。
 - 两种形态：
-  - 桌面客户端（Win / macOS / Linux）：已发布 v1.0.0～v1.0.3，GateMux 轮询式授权（pat 90 天）。更新与官网在 `gmcut.gatemux.cn`（阿里云 OSS + CDN，`site.yml` 发布）。
+  - 桌面客户端（Win / macOS / Linux）：已发布 v1.0.0～v1.1.0（v1.1.0 含上游 v2.1.0 更新，2026-12-21 发布），GateMux 轮询式授权（pat 90 天）。更新与官网在 `gmcut.gatemux.cn`（阿里云 OSS + CDN，`site.yml` 发布）。
   - SaaS 版（方案 A，2026-12-19 起）：多租户站点，成员用自己的 GateMux 账号网页登录（重定向式授权，access 1h + refresh 90d），费用记成员或其企业的 GateMux 账号，gmcut 不代收款；ICP、大模型备案等由 GateMux 负责。代码已基本完成，尚未部署。
 
 ## 二、用户的协作规则（必须遵守）
@@ -31,12 +31,12 @@ git diff --cached | grep -nE "^\+.*(LTAI[0-9A-Za-z]{8,}|AKIA[0-9A-Z]{12,}|(pat|s
 
 ## 三、工作环境
 
-- 本 agent 运行在 Linux 会话里，**没有 bun**。只能用 `node --experimental-strip-types --check <文件>` 做语法检查；`.vue` 把 `<script setup>` 内容抽到草稿目录的 `.mts` 再检查。不要声称跑过 typecheck。
-- 用户在 Mac 上测试，仓库路径相同（`/Users/cjzhao/pworkspace/Toonflow-app`），改动对双方立即可见。用户的验证命令：`bun install`、`bun run build:multiTenant`、`bun run typecheck`、`bun run dev:server` + `bun run dev:web`。
-- 需要重新生成 `router.ts` 时让用户在 Mac 上 `cd apps/server && bun run routes`；实在要在本机生成，只能用与 `core.ts` 同规则的 node 脚本，并先对照现有 `router.ts` 逐字节一致再用。
-- 本机 `gh` 未登录；查 GitHub Actions 用公开 API `api.github.com/repos/emmelleai/gmcut/actions/runs`，重跑失败作业要用户在网页操作。
+- 2026-12-21 会话在用户的 Mac 上（仓库路径 `/Users/cjzhao/pworkspace/Toonflow-app`），装有 bun（1.4.3；`packageManager` 为 1.4.5，CI 用 1.4.5），可直接执行 `bun run --filter '@toonflow/web' typecheck` 等检查，`gh` 已登录（ChangjunZhao）。之前的 Linux 会话没有 bun，只能做语法检查，已不适用。
+- 用户的验证命令：`bun install`、`bun run build:multiTenant`、`bun run typecheck`、`bun run dev:server` + `bun run dev:web`。
+- 需要重新生成 `router.ts` 时在 `apps/server` 执行 `bun run routes`。
+- 查 GitHub Actions 可用公开 API `api.github.com/repos/emmelleai/gmcut/actions/runs` 或 `gh run view`；重跑失败作业可用 `gh run rerun <run-id> --failed`。
 
-## 四、当前状态（截至 `f863ddfc`，已推送）
+## 四、当前状态（截至 `50eb6243`，v1.1.0 已发布）
 
 最近完成并推送的工作（按时间）：
 
@@ -54,6 +54,8 @@ git diff --cached | grep -nE "^\+.*(LTAI[0-9A-Za-z]{8,}|AKIA[0-9A-Z]{12,}|(pat|s
 | `15edb092` | SaaS 部署手册 [docs/gmcut/saasDeploy.md](../docs/gmcut/saasDeploy.md) |
 | `a50ab387` | 合入上游重新发布的 v2.1.0（`51faf988`）；gatemux 渠道下关闭站点后台在线更新 |
 | `f863ddfc` | 同步流程注意事项（合并中途不要 checkout） |
+| `2fdc2eaa` | 新增 gmcut 工作交接文档 |
+| `50eb6243` | 更新 gmcut 1.1.0 版本说明并发布 v1.1.0（标签 `v1.1.0`，六个桌面平台产物与 OSS 更新源已核对为 1.1.0） |
 
 已讨论并定论的事：
 
@@ -66,9 +68,8 @@ git diff --cached | grep -nE "^\+.*(LTAI[0-9A-Za-z]{8,}|AKIA[0-9A-Z]{12,}|(pat|s
 
 1. **SaaS 部署上线**（主要是用户操作，按部署手册）：服务器与域名；GateMux 开发者后台登记网页回调地址（约 3 个工作日审核）和安全事件回调地址；签发 `client_secret` 前先向 GateMux 确认不影响已发布桌面端的轮询授权。部署手册未经真机验证，用户第一次部署时有出入要改文档。
 2. **核实 `org.role`**：企业管理员登录后接任队长依赖 `owner`、`admin` 两个取值，GateMux 文档只举例了 `member`，未核实。
-3. **桌面端发版 v1.1.0**：上游 v2.1.0 已合入，尚未发版。发版前更新 `apps/web/src/components/updateBox/gmcutNotes.ts`（结构为 `releaseIntro` + `releaseCategories`，当前内容还是 HappyWan 那一版），流程见下方“发版”。
-4. 仍是上游原文、待用户确认是否改的 Toonflow 文案：见 `gmcutUpstreamDiff.md`“四、已知未改的上游 Toonflow 文案”（Agent 默认系统提示词等）。
-5. 站点在线更新：gmcut 发布自己的站点包后，把 `utils/multiTenant/sitePackage.ts` 改成 gmcut 的地址，并去掉 `systemUpdate.ts` 里的关闭判断。
+3. 仍是上游原文、待用户确认是否改的 Toonflow 文案：见 `gmcutUpstreamDiff.md`“四、已知未改的上游 Toonflow 文案”（Agent 默认系统提示词等）。
+4. 站点在线更新：gmcut 发布自己的站点包后，把 `utils/multiTenant/sitePackage.ts` 改成 gmcut 的地址，并去掉 `systemUpdate.ts` 里的关闭判断。
 
 ## 六、踩过的坑（代码和 git 历史里看不出来）
 
@@ -86,6 +87,7 @@ git diff --cached | grep -nE "^\+.*(LTAI[0-9A-Za-z]{8,}|AKIA[0-9A-Z]{12,}|(pat|s
 - 发布校验要求标签与构建提交一致：修了 workflow 后重跑旧任务无效；做法是经用户确认后把标签强推到新提交（仅限该版本还没有 Release / OSS 产物时）。
 - 发布后核对 `https://gmcut.gatemux.cn/releases/latest/stable-win-x64-update.json` 的版本号（OSS 同步在 GitHub Release 之后）。
 - Windows x64“准备 NSIS”偶发失败，重跑可过；Windows ARM64 的 setup-bun 缓存曾缺 bun.exe，已设 `no-cache: true`。
+- v1.1.0 发版时 linuxX64 在 `apt-get update` 因 `packages.microsoft.com` 返回 403（临时性问题）失败，其他五个平台正常；重跑失败任务即通过。重跑可用 `gh run rerun <run-id> --failed --repo emmelleai/gmcut`（需要 gh 已登录）或在网页操作。
 
 ### GateMux 接入
 
